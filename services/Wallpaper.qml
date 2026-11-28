@@ -62,7 +62,9 @@ Singleton {
         || (Config.wallpaperProvider === "auto" && (skwdStandalone || (plasmaDesktop && plasmaUsesSkwd)))
     // Quien dibuja puede mostrar videos: skwd-wall o Elaren.
     readonly property bool animatedSupported: viaSkwd || drawsOwn
-    readonly property string helm: `${Quickshell.env("HOME")}/.local/bin/skwd-helm`
+    // skwd-helm de ~/.local/bin (donde lo pone su instalador) o, si no está
+    // ahí, del PATH. Si no existe, sh termina con 127 y se avisa al aplicar.
+    readonly property var helm: ["sh", "-c", 'PATH="$HOME/.local/bin:$PATH" exec skwd-helm "$@"', "skwd-helm"]
 
     // Imagen del plugin de skwd-wall (Assignments en JSON, una por salida).
     function skwdImage(json: string): string {
@@ -135,8 +137,13 @@ Singleton {
         return "file://" + encodeURI(path).replace(/#/g, "%23").replace(/\?/g, "%3F");
     }
 
+    // URL file:// → ruta común; lo demás queda igual.
+    function localPath(path: string): string {
+        return path.startsWith("file://") ? decodeURIComponent(path.slice(7)) : path;
+    }
+
     function setImage(path: string): void {
-        currentPath = path.startsWith("file://") ? decodeURIComponent(path.slice(7)) : path;
+        currentPath = localPath(path);
         source = toUrl(currentPath);
         video = "";
     }
@@ -144,9 +151,12 @@ Singleton {
     // Fondo animado: el video (solo lo reproduce Elaren si dibuja el fondo) y
     // un cuadro fijo para colores y bloqueo (la vista previa de skwd o la
     // miniatura propia).
-    function setAnimated(path: string): void {
+    function setAnimated(raw: string): void {
+        // Puede llegar como URL (ELAREN_WALLPAPER, skwd, settings.json): con
+        // la ruta común coinciden la marca de la grilla, apply() y la miniatura.
+        const path = localPath(raw);
         currentPath = path;
-        const entry = skwdIndex[path];
+        const entry = skwdIndex[raw] ?? skwdIndex[path];
         const own = thumbsReady[path] ? `${thumbDir}/${Qt.md5(path)}.jpg` : "";
         const still = entry?.preview || entry?.thumb || own;
         source = still ? toUrl(still) : "";
@@ -190,6 +200,9 @@ Singleton {
 
     onConfiguredChanged: resolve()
     onSkwdCurrentChanged: resolve()
+    // `video` depende de quién dibuja, que se sabe recién al terminar la
+    // sonda: sin esto, un video elegido no se reproduce en modo "auto".
+    onDrawsOwnChanged: resolve()
     onViaSkwdChanged: {
         resolve();
         refreshSkwdIndex();
@@ -238,7 +251,7 @@ Singleton {
         if (viaSkwd) {
             // También con Plasma: su plugin de skwd-wall lo muestra. Con
             // plasma-apply-wallpaperimage se cambiaría el plugin por el de imagen.
-            applier.command = [helm, "apply", path];
+            applier.command = [...helm, "apply", path];
         } else if (Config.wallpaperProvider === "auto" && plasmaDesktop) {
             if (!imageExt.test(path)) {
                 console.warn("wallpaper: Plasma solo muestra imágenes; para videos, que dibuje Elaren o skwd-wall");
@@ -255,7 +268,7 @@ Singleton {
         // nuevo en la marca de la grilla y en el bloqueo.
         Config.wallpaperSetting = "";
         applier.path = path;
-        console.info("wallpaper: aplicando", path, "con", applier.command[0]);
+        console.info("wallpaper: aplicando", path, "con", viaSkwd ? "skwd-helm" : applier.command[0]);
         applier.running = true;
     }
 
@@ -276,7 +289,8 @@ Singleton {
                 if (root.viaSkwd) root.skwdCurrent = path;
                 else root.configured = path;
             } else {
-                console.warn("wallpaper: no se pudo aplicar el fondo,", command[0], "terminó con", code);
+                console.warn("wallpaper: no se pudo aplicar el fondo,", command[0] === "sh" ? "skwd-helm" : command[0],
+                    "terminó con", code, code === 127 ? "(¿no está instalado?)" : "");
             }
             if (root.pendingApply) root.apply(root.pendingApply);
         }
@@ -344,7 +358,7 @@ Singleton {
 
     Process {
         id: skwdProbe
-        command: [root.helm, "current", "--json"]
+        command: [...root.helm, "current", "--json"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -360,15 +374,40 @@ Singleton {
     // Eventos del daemon (cambio de fondo desde su selector, playlists…):
     // cada línea pide releer el estado, agrupadas por el Timer.
     Process {
+        id: skwdWatch
         running: root.viaSkwd
-        command: [root.helm, "watch"]
+        command: [...root.helm, "watch"]
+        // Si el daemon se reinicia, watch termina: volver a escuchar. Con
+        // espera creciente (5 s, 10 s… hasta 5 min) para no lanzar procesos
+        // sin parar si el daemon está caído o falta skwd-helm; si llegó a
+        // andar un minuto, la falla es nueva y se empieza de 5 s.
+        property real startedAt: 0
+        onExited: {
+            if (!root.viaSkwd) return;
+            if (Date.now() - startedAt > 60000) skwdWatchRetry.interval = 5000;
+            skwdWatchRetry.restart();
+        }
         stdout: SplitParser {
             onRead: {
                 skwdDebounce.restart();
                 skwdIndexDebounce.restart();
             }
         }
-        onRunningChanged: if (running) root.refreshSkwdCurrent()
+        onRunningChanged: {
+            if (!running) return;
+            startedAt = Date.now();
+            root.refreshSkwdCurrent();
+        }
+    }
+
+    Timer {
+        id: skwdWatchRetry
+        interval: 5000
+        onTriggered: {
+            interval = Math.min(interval * 2, 300000);
+            // Con Qt.binding se relanza y sigue atado a viaSkwd.
+            if (!skwdWatch.running) skwdWatch.running = Qt.binding(() => root.viaSkwd);
+        }
     }
 
     Timer {
@@ -398,7 +437,7 @@ Singleton {
 
     Process {
         id: skwdLister
-        command: [root.helm, "list", "--json"]
+        command: [...root.helm, "list", "--json"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const index = {};
@@ -469,8 +508,11 @@ Singleton {
         const s = skwdIndex[path]?.thumb;
         if (s) return s;
         if (videoExt.test(path)) {
+            const thumb = `${thumbDir}/${Qt.md5(path)}.jpg`;
+            // Si ffmpeg falló, sin miniatura (no una imagen rota).
+            if (thumbsFailed[thumb]) return "";
             requestThumb(path);
-            return `${thumbDir}/${Qt.md5(path)}.jpg`;
+            return thumb;
         }
         return path;
     }
@@ -483,17 +525,36 @@ Singleton {
             return;
         }
         if (dir === "@scenes") {
+            // Un find corriendo o en cola ya no sirve.
+            lister.wantCommand = [];
+            lister.running = false;
+            browsing = false;
             entries = skwdScenes.map(p => ({ path: p, name: baseName(p), kind: "scene", count: 0, cover: "" }))
                 .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
             return;
         }
-        browsing = true;
-        lister.running = false;
-        lister.dir = dir;
         // Un nivel de fondos y, de cada subcarpeta, sus fondos directos (para
         // la cantidad y la tapa). Sin entrar más hondo ni a carpetas ocultas.
-        lister.command = ["find", "-L", dir, "-mindepth", "1", "-maxdepth", "2",
-            "-name", ".*", "-prune", "-o", "-printf", "%y\t%d\t%p\n"];
+        startLister(dir, ["find", "-L", dir, "-mindepth", "1", "-maxdepth", "2",
+            "-name", ".*", "-prune", "-o", "-printf", "%y\t%d\t%p\n"]);
+    }
+
+    // Un solo `find` por vez: si hay otro corriendo se lo corta y el pedido
+    // nuevo arranca recién cuando termina (onExited). Así la salida tardía
+    // del anterior no se toma como la de la carpeta nueva.
+    function startLister(dir: string, command: var): void {
+        browsing = true;
+        lister.wantDir = dir;
+        lister.wantCommand = command;
+        if (lister.running) lister.running = false;
+        else launchLister();
+    }
+
+    function launchLister(): void {
+        if (lister.wantCommand.length === 0) return;
+        lister.dir = lister.wantDir;
+        lister.command = lister.wantCommand;
+        lister.wantCommand = [];
         lister.running = true;
     }
 
@@ -508,23 +569,28 @@ Singleton {
 
     // Las raíces como carpetas, con la cantidad y la tapa de sus fondos directos.
     function listRoots(): void {
-        browsing = true;
-        lister.running = false;
-        lister.dir = "";
-        lister.command = ["find", "-L", ...roots, "-mindepth", "1", "-maxdepth", "1",
-            "-name", ".*", "-prune", "-o", "-type", "f", "-printf", "f\t2\t%p\n"];
-        lister.running = true;
+        startLister("", ["find", "-L", ...roots, "-mindepth", "1", "-maxdepth", "1",
+            "-name", ".*", "-prune", "-o", "-type", "f", "-printf", "f\t2\t%p\n"]);
     }
 
     Process {
         id: lister
 
+        // Carpeta del `find` que corre ahora.
         property string dir: ""
+        // Pedido que espera a que termine el anterior.
+        property string wantDir: ""
+        property var wantCommand: []
+
+        onExited: Qt.callLater(() => {
+            if (!running) root.launchLister();
+        })
 
         stdout: StdioCollector {
             onStreamFinished: {
-                // Respuesta de una carpeta que ya no es la abierta: descartar.
-                if (lister.dir !== root.browseDir) return;
+                // Respuesta de una carpeta que ya no es la abierta, o cortada
+                // por un pedido nuevo que espera turno: descartar.
+                if (lister.dir !== root.browseDir || lister.wantCommand.length > 0) return;
                 const folders = {};
                 const files = [];
                 if (lister.dir === "")
@@ -560,6 +626,8 @@ Singleton {
     property var thumbQueue: []
     property var thumbsDone: ({})
     property var thumbsReady: ({})
+    // Miniaturas (archivo) que ffmpeg no pudo generar; ver thumbFor.
+    property var thumbsFailed: ({})
     // Cambia al terminar cada miniatura, para que las vistas recarguen.
     property int thumbsVersion: 0
 
@@ -576,7 +644,7 @@ Singleton {
         thumbMaker.path = path;
         thumbMaker.target = `${thumbDir}/${Qt.md5(path)}.jpg`;
         thumbMaker.command = ["sh", "-c",
-            'mkdir -p "$(dirname "$2")" && { [ -s "$2" ] || ffmpeg -nostdin -loglevel error -ss 1 -i "$1" -frames:v 1 -vf scale=480:-2 -y "$2"; }',
+            'mkdir -p "$(dirname "$2")" && { [ -s "$2" ] || ffmpeg -nostdin -loglevel error -ss 1 -i "$1" -frames:v 1 -vf scale=480:-2 -y "$2"; } && [ -s "$2" ]',
             "sh", path, thumbMaker.target];
         thumbMaker.running = true;
     }
@@ -585,10 +653,18 @@ Singleton {
         id: thumbMaker
         property string path: ""
         property string target: ""
-        onExited: {
-            root.thumbsReady[path] = true;
-            root.thumbsVersion++;
-            if (path === root.currentPath && !root.source) root.resolve();
+        onExited: code => {
+            // Sin ffmpeg (o si falló) no hay archivo: no apuntar a una
+            // miniatura que no existe. No se reintenta (thumbsDone).
+            if (code === 0) {
+                root.thumbsReady[path] = true;
+                root.thumbsVersion++;
+                if (path === root.currentPath && !root.source) root.resolve();
+            } else {
+                root.thumbsFailed[target] = true;
+                root.thumbsVersion++;
+                console.warn("wallpaper: no se pudo generar la miniatura de", path, "(¿falta ffmpeg?)");
+            }
             Qt.callLater(root.nextThumb);
         }
     }
@@ -602,10 +678,10 @@ Singleton {
     onAnimatedPausedChanged: {
         if (!viaSkwd) return;
         if (animatedPaused) {
-            skwdPauser.command = [helm, "pause"];
+            skwdPauser.command = [...helm, "pause"];
             skwdPausedByUs = true;
         } else if (skwdPausedByUs) {
-            skwdPauser.command = [helm, "resume"];
+            skwdPauser.command = [...helm, "resume"];
             skwdPausedByUs = false;
         } else return;
         skwdPauser.running = true;

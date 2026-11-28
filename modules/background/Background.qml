@@ -142,8 +142,17 @@ PanelWindow {
             ? Qt.size(Math.ceil(width * Screen.devicePixelRatio), Math.ceil(height * Screen.devicePixelRatio))
             : Qt.size(1, 1)
 
+        // Video que no se pudo reproducir: se muestra su cuadro fijo y la
+        // clave pasa a ser la de la imagen, así una vista previa mejor que
+        // llegue después también se muestra.
+        property string failedVideo: ""
+
+        function wantsVideo(): bool {
+            return Wallpaper.video !== "" && Wallpaper.video !== failedVideo;
+        }
+
         function key(): string {
-            return Wallpaper.video ? `video:${Wallpaper.video}` : Wallpaper.source;
+            return wantsVideo() ? `video:${Wallpaper.video}` : Wallpaper.source;
         }
 
         function show(): void {
@@ -162,8 +171,8 @@ PanelWindow {
             }
             loading = k;
             back.opacity = 0;
-            back.isVideo = Wallpaper.video !== "";
-            back.src = Wallpaper.video || Wallpaper.source;
+            back.isVideo = wantsVideo();
+            back.src = back.isVideo ? Wallpaper.video : Wallpaper.source;
         }
 
         function pickMode(): string {
@@ -221,6 +230,16 @@ PanelWindow {
         }
 
         function onBackFailed(): void {
+            // Un video que no se puede reproducir (sin QtMultimedia, códec,
+            // archivo): mostrar su cuadro fijo en vez de dejar el fondo negro.
+            if (back.isVideo && Wallpaper.source) {
+                console.warn("wallpaper: no se pudo reproducir", loading, "- se muestra su cuadro fijo");
+                failedVideo = back.src;
+                loading = key();
+                back.isVideo = false;
+                back.src = Wallpaper.source;
+                return;
+            }
             console.warn("wallpaper: no se pudo cargar", loading);
             loading = "";
         }
@@ -237,11 +256,14 @@ PanelWindow {
                 Anim { target: stage.back; property: "scale"
                     from: stage.mode === "zoom" ? 1.18 : stage.mode === "fade" ? 1.06 : 1; to: 1
                     duration: stage.duration * (stage.mode === "zoom" ? 1.2 : 2); easing.bezierCurve: Theme.anim.emphasizedDecel }
-                // Zoom: la vieja se aleja mientras se desvanece por debajo.
-                Anim { target: stage.front; property: "scale"; from: 1; to: stage.mode === "zoom" ? 0.9 : 1
+                // Zoom: la vieja se acerca mientras la nueva la cubre. Achicarla
+                // dejaría ver el borde negro de la ventana alrededor.
+                Anim { target: stage.front; property: "scale"; from: 1; to: stage.mode === "zoom" ? 1.08 : 1
                     duration: stage.duration; easing.bezierCurve: Theme.anim.emphasizedAccel }
                 // Deslizamiento: la nueva empuja a la vieja hacia la izquierda.
-                Anim { target: stage.back; property: "x"; from: stage.mode === "slide" ? root.width : 0; to: 0
+                // Entra desde el borde derecho de lo que se ve: el paralaje
+                // corre la capa (stage.x < 0 después del primer escritorio).
+                Anim { target: stage.back; property: "x"; from: stage.mode === "slide" ? -stage.x + root.width : 0; to: 0
                     duration: stage.duration; easing.bezierCurve: Theme.anim.emphasizedDecel }
                 Anim { target: stage.front; property: "x"; from: 0; to: stage.mode === "slide" ? -root.width * 0.3 : 0
                     duration: stage.duration; easing.bezierCurve: Theme.anim.emphasizedDecel }

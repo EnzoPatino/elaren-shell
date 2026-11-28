@@ -289,7 +289,8 @@ Item {
                 : Wallpaper.thumbFor(modelData.path)
             // Miniaturas propias de videos: se recargan al terminar de generarse.
             readonly property string thumbUrl: {
-                if (!thumbPath) return "";
+                // Una que no se pudo generar (sin ffmpeg): mejor nada que rota.
+                if (!thumbPath || (Wallpaper.thumbsVersion >= 0 && Wallpaper.thumbsFailed[thumbPath])) return "";
                 const url = Wallpaper.toUrl(thumbPath);
                 return thumbPath.startsWith(Wallpaper.thumbDir) ? `${url}?v=${Wallpaper.thumbsVersion}` : url;
             }
