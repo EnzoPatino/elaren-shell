@@ -8,18 +8,36 @@ import Quickshell.Io
 Singleton {
     id: root
 
-    // En modo gaming se muestrea mucho menos.
-    readonly property int interval: GameMode.active ? 10000 : 2000
+    // En modo gaming se muestrea mucho menos, salvo mientras la vista Recursos
+    // de la isla está abierta: ahí se quiere ver al instante (leer /proc
+    // cada 2 s es barato) y no un gráfico que parece congelado.
+    property int viewers: 0
+    readonly property int interval: GameMode.active && viewers === 0 ? 10000 : 2000
     readonly property int historyLength: 60
 
-    // Cada historial tiene una sola escala de tiempo: al cambiar el intervalo
-    // (entrar o salir del modo gaming) se empieza de nuevo, en vez de mezclar
-    // muestras de 2 s con muestras de 10 s en el mismo gráfico.
-    onIntervalChanged: {
+    // Al abrir Recursos durante modo gaming pasamos de muestras de 10 s a
+    // muestras de 2 s; al cerrarlo, vuelve a 10 s. No mezclar ambas escalas.
+    onViewersChanged: {
+        if (!GameMode.active) return;
         cpuHistory = [];
         memoryHistory = [];
         netDownHistory = [];
         netUpHistory = [];
+    }
+
+    // Cada historial tiene una sola escala de tiempo: al entrar o salir del
+    // modo gaming (de 2 s a 10 s) se empieza de nuevo, en vez de mezclar
+    // muestras de 2 s con muestras de 10 s en el mismo gráfico. Si Recursos
+    // está abierto, el intervalo no cambia al entrar o salir de gaming.
+    Connections {
+        target: GameMode
+        function onActiveChanged(): void {
+            if (root.viewers > 0) return;
+            root.cpuHistory = [];
+            root.memoryHistory = [];
+            root.netDownHistory = [];
+            root.netUpHistory = [];
+        }
     }
 
     // Fracciones 0..1

@@ -58,14 +58,15 @@ BarGroup {
             topPadding: Config.barShowAvatar ? Theme.spacing.small : 0
             spacing: -3
 
+            // Modelo fijo (hora y minutos): con el arreglo de Time.time el
+            // Repeater recrearía los dígitos cada minuto y no rodarían.
             Repeater {
-                model: Time.time.split(":")
+                model: 2
 
                 RollingText {
-                    required property string modelData
                     required property int index
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: modelData
+                    text: Time.time.split(":")[index]
                     color: index === 0 ? Theme.text : Theme.primary
                     font.family: Theme.font.family
                     font.pixelSize: Theme.font.large

@@ -12,6 +12,10 @@ InlineCard {
 
     cardWidth: 400
 
+    // Abierta, las métricas se leen al ritmo normal (ver SystemStats.interval).
+    Component.onCompleted: SystemStats.viewers++
+    Component.onDestruction: SystemStats.viewers--
+
     component Chart: Column {
         id: chart
 
