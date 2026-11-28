@@ -80,9 +80,8 @@ Singleton {
         // Respeta ELAREN_ANIM_SCALE, como el resto de la shell.
         animationScale: String(Theme.userAnim.scale),
         avatarShape: Config.barAvatarShape,
-        avatarImage: Config.barAvatarSource === "plasma" ? Config.barAvatarImage
-            : Config.barAvatarSource === "face" ? Quickshell.env("HOME") + "/.face"
-            : "",
+        // El avatar de Elaren es el dibujado, que el greeter no puede mostrar.
+        avatarImage: "",
         blur: Config.lockscreenBlur ? "true" : "false",
         showMedia: Config.lockscreenShowMedia ? "true" : "false",
         clockSeconds: Config.lockscreenClockSeconds ? "true" : "false"

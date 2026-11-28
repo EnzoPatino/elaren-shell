@@ -34,6 +34,12 @@ Item {
 
     readonly property real s: Math.min(width, height)
     readonly property bool canAnimate: animated && visible && Theme.anim.scale > 0
+    // La mirada se suaviza según la escala elegida por la persona, también en
+    // modo gaming: sin suavizado, cada movimiento del mouse recalculaba y
+    // redibujaba el cuerpo entero (más veces que cuadros) y trababa la barra.
+    // El bucle se detiene apenas la cabeza llega, así que mientras se juega
+    // (con el cursor en el juego) no gasta nada.
+    readonly property bool canFollow: animated && visible && Theme.userAnim.scale > 0
 
     // ── Rasgos a partir de la semilla ─────────────────────────────────────
     readonly property var traits: {
@@ -132,7 +138,20 @@ Item {
         publish();
     }
 
-    Component.onCompleted: canAnimate ? loop.running = true : snap()
+    Component.onCompleted: canFollow ? loop.running = true : snap()
+
+    // Sin suavizado, a lo sumo un salto por cuadro aunque el mouse mande más
+    // eventos.
+    function follow(): void {
+        if (canFollow) loop.running = true;
+        else if (!snapTimer.running) snapTimer.start();
+    }
+
+    Timer {
+        id: snapTimer
+        interval: 16
+        onTriggered: root.snap()
+    }
 
     function play(name: string): void {
         if (!canAnimate) return;
@@ -145,10 +164,19 @@ Item {
     // y 14° arriba/abajo.
     readonly property real targetYaw: 18 * lookX
     readonly property real targetPitch: 14 * lookY
-    onTargetYawChanged: canAnimate ? loop.running = true : snap()
-    onTargetPitchChanged: canAnimate ? loop.running = true : snap()
+    onTargetYawChanged: follow()
+    onTargetPitchChanged: follow()
     onIdleChanged: if (canAnimate) loop.running = true
-    onCanAnimateChanged: canAnimate ? loop.running = true : snap()
+    onCanAnimateChanged: {
+        if (canAnimate) {
+            loop.running = true;
+        } else {
+            // Un gesto a medias no queda congelado.
+            motion.gesture = "";
+            publish();
+        }
+    }
+    onCanFollowChanged: canFollow ? loop.running = true : snap()
 
     FrameAnimation {
         id: loop
@@ -161,14 +189,17 @@ Item {
             st.pitch += (root.targetPitch - st.pitch) * share;
             st.shiftX += (0.05 * root.lookX - st.shiftX) * share;
             st.shiftY += (0.04 * root.lookY - st.shiftY) * share;
-            st.clock += dt;
+            // El reloj mueve la respiración y el balanceo: quieto si las
+            // animaciones están apagadas (modo gaming), aunque la mirada siga.
+            if (root.canAnimate) st.clock += dt;
             if (st.gesture !== "") {
                 st.gestureTime += dt;
                 if (st.gestureTime >= root.gestureLength(st.gesture)) st.gesture = "";
             }
             root.publish();
             const settled = Math.abs(root.targetYaw - st.yaw) < 0.05 && Math.abs(root.targetPitch - st.pitch) < 0.05;
-            if (!root.canAnimate || (settled && !root.idle && st.gesture === "")) running = false;
+            const busy = root.canAnimate && (root.idle || st.gesture !== "");
+            if (!(root.canFollow || root.canAnimate) || (settled && !busy)) running = false;
         }
     }
 

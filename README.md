@@ -274,10 +274,9 @@ forma de vidrio, con pestañas:
 - **Calendario**: rueda para cambiar de mes, clic en un día para ver cuánto falta.
 
 Se cierra con un clic afuera, Escape, la flecha de la isla o tocando otra vez
-el avatar, y no empuja las ventanas. El avatar puede ser un personaje dibujado
-por la shell (con ojos que siguen al cursor y parpadean; "Mezclar" propone
-otros), uno de la galería de Plasma (`/usr/share/plasma/avatars`) o tu foto
-de `~/.face`, con forma de círculo, squircle, flor o hexágono.
+el avatar, y no empuja las ventanas. El avatar es un personaje dibujado por la
+shell (con ojos que siguen al cursor y parpadean; "Mezclar" propone otros),
+con forma de círculo, squircle, flor o hexágono.
 
 Las letras salen de [LRCLIB](https://lrclib.net) (con caché en
 `~/.cache/elaren/lyrics`) y solo se consultan con la pestaña Letra abierta o

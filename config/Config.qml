@@ -103,13 +103,8 @@ Singleton {
     property alias barShowBattery: store.barShowBattery
     // Forma del avatar de la isla central: "circle" | "squircle" | "flower" | "hexagon"
     property alias barAvatarShape: store.barAvatarShape
-    // De dónde sale el avatar: "drawn" (dibujado por la shell a partir de una
-    // semilla) | "plasma" (galería de avatares de Plasma) | "face" (~/.face)
-    property alias barAvatarSource: store.barAvatarSource
     // Semilla del avatar dibujado: el mismo texto siempre da el mismo personaje
     property alias barAvatarSeed: store.barAvatarSeed
-    // Imagen elegida de /usr/share/plasma/avatars cuando la fuente es "plasma"
-    property alias barAvatarImage: store.barAvatarImage
     // Qué queda en el medio de la pantalla: "center" (la barra entera) | "clock" (avatar y reloj)
     property alias barAlignment: store.barAlignment
     property alias barShowAvatar: store.barShowAvatar
@@ -204,9 +199,7 @@ Singleton {
         barShowVolume: true,
         barShowBattery: true,
         barAvatarShape: "squircle",
-        barAvatarSource: "drawn",
         barAvatarSeed: "elaren",
-        barAvatarImage: "/usr/share/plasma/avatars/Konqi.png",
         barAlignment: "center",
         barShowAvatar: true,
         barAvatarFollow: true,
@@ -309,9 +302,7 @@ Singleton {
             property bool barShowVolume: true
             property bool barShowBattery: true
             property string barAvatarShape: "squircle"
-            property string barAvatarSource: "drawn"
             property string barAvatarSeed: "elaren"
-            property string barAvatarImage: "/usr/share/plasma/avatars/Konqi.png"
             property string barAlignment: "center"
             property bool barShowAvatar: true
             property bool barAvatarFollow: true

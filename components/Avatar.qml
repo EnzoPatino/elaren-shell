@@ -5,9 +5,9 @@ import Quickshell
 import "../theme"
 import "../config"
 
-// Avatar de la barra, según Configuración → Barra: un personaje dibujado por
-// la shell (DrawnAvatar, generado a partir de una semilla, con ojos que
-// siguen al cursor), un avatar de la galería de Plasma o la foto de ~/.face.
+// Avatar de la barra: un personaje dibujado por la shell (DrawnAvatar,
+// generado a partir de la semilla elegida en Configuración → Barra, con ojos
+// que siguen al cursor). Con `source: "face"` muestra la foto de ~/.face.
 // Se recorta con una forma (círculo, squircle, flor o hexágono). Si una
 // imagen no carga, un ícono con el acento.
 //
@@ -17,8 +17,8 @@ Item {
     id: root
 
     property string shape: "squircle"
-    // "drawn" | "plasma" | "face"; por defecto, lo elegido en Configuración.
-    property string source: Config.barAvatarSource
+    // "drawn" | "face"
+    property string source: "drawn"
     property string seed: Config.barAvatarSeed
     property bool animated: true
     // Solo el personaje dibujado: respira y se balancea (donde se ve grande).
@@ -29,10 +29,8 @@ Item {
     function play(name: string): void {
         if (character.item) character.item.play(name);
     }
-    // Ruta local de la imagen (fuentes "plasma" y "face").
-    property string path: source === "face"
-        ? Quickshell.env("HOME") + "/.face"
-        : Config.barAvatarImage
+    // Ruta local de la imagen (fuente "face").
+    property string path: source === "face" ? Quickshell.env("HOME") + "/.face" : ""
     property real lookX: 0
     property real lookY: 0
     // Colores del fondo y del respaldo; por defecto los del tema. La pantalla

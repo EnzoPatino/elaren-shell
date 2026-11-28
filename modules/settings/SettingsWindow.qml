@@ -1259,28 +1259,9 @@ PanelWindow {
                     checked: Config.barShowAvatar
                     onToggled: value => Config.barShowAvatar = value
                 }
-                ChoiceRow {
-                    visible: Config.barShowAvatar
-                    icon: "image"
-                    title: "Imagen"
-                    description: Config.barAvatarSource === "face" ? "Tu foto de ~/.face (la de tu usuario de Plasma)"
-                        : Config.barAvatarSource === "plasma" ? "Uno de los avatares que trae Plasma"
-                        : "Un personaje dibujado por la shell; sus ojos siguen al cursor"
-                    current: Config.barAvatarSource
-                    options: [
-                        { value: "drawn", label: "Dibujado" },
-                        { value: "plasma", label: "Galería" },
-                        { value: "face", label: "Mi foto" }
-                    ]
-                    onChosen: value => Config.barAvatarSource = value
-                }
-
+                // Un personaje dibujado por la shell; sus ojos siguen al cursor.
                 DrawnAvatarPicker {
-                    visible: Config.barShowAvatar && Config.barAvatarSource === "drawn"
-                }
-
-                AvatarPicker {
-                    visible: Config.barShowAvatar && Config.barAvatarSource === "plasma"
+                    visible: Config.barShowAvatar
                 }
 
                 ChoiceRow {
