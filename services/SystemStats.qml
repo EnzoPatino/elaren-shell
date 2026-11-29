@@ -19,8 +19,9 @@ Singleton {
     // intervalo (modo gaming, o abrir/cerrar Recursos durante el modo gaming)
     // se lo pasa a la escala nueva en vez de borrarlo: de 10 s a 2 s cada
     // punto se repite 5 veces; de 2 s a 10 s cada 5 puntos se promedian en
-    // uno (lo mismo que mediría una muestra de 10 s, sin perder picos cortos).
-    // Así el gráfico no arranca vacío ni mezcla escalas.
+    // uno (lo mismo que habría medido una muestra de 10 s: un pico de un solo
+    // punto de 2 s queda a un quinto de su altura). Así el gráfico no arranca
+    // vacío ni mezcla escalas.
     // Escala del historial: se toma del intervalo real al crearse (puede
     // arrancar en modo gaming); no es un binding porque onIntervalChanged
     // necesita el valor viejo.
@@ -55,14 +56,22 @@ Singleton {
         memoryHistory = rescale(memoryHistory, factor);
         netDownHistory = rescale(netDownHistory, factor);
         netUpHistory = rescale(netUpHistory, factor);
-        // Nueva lectura de base ya mismo: el próximo punto mide justo un
-        // intervalo nuevo (ni el tramo largo del viejo ni una muestra de espera).
-        // Si el Timer reiniciado lee otra vez enseguida, parseCpu/parseNet
-        // descartan ese tramo demasiado corto (ver minSpan).
-        previousCpu = null;
-        previousNet = null;
+        // Cerrar ya el tramo medido desde el último tick y tomar una base
+        // nueva, así el próximo punto mide justo un intervalo nuevo.
+        // - De 10 s a 2 s: el tramo (hasta 10 s) se anota con los puntos que
+        //   ocupa en la escala nueva; el gráfico no queda con un hueco.
+        // - De 2 s a 10 s: el tramo dura menos de 2 s, menos de medio punto
+        //   de 10 s; no se anota, solo se renueva la base.
+        // Los tres gráficos reciben los mismos puntos y quedan en fase.
+        // El tramo no puede ocupar más que un intervalo viejo: si la shell
+        // estuvo trabada o suspendida, no llena el gráfico con un solo valor.
+        closingMax = Math.max(1, Math.round(factor));
+        closingCpu = true;
+        closingNet = true;
+        closingMemory = true;
         stat.reload();
         netdev.reload();
+        meminfo.reload();
     }
 
     // Fracciones 0..1
@@ -98,10 +107,28 @@ Singleton {
     property string gpuBusyPath: ""
 
     property var previousCpu: null
-    // Tramo mínimo entre dos lecturas para anotar un punto: la mitad del
-    // intervalo (descarta lecturas dobles al cambiarlo).
-    readonly property int minSpan: interval / 2
     property var previousNet: null
+    property real memoryTime: 0
+    // La próxima lectura cierra el tramo al cambiar el intervalo.
+    property bool closingCpu: false
+    property bool closingNet: false
+    property bool closingMemory: false
+    property int closingMax: 1
+
+    // Cuántos puntos anotar por el tramo desde la lectura anterior (hecha a
+    // la hora `time`); -1 = ignorar esta lectura y conservar la base.
+    // - Primera lectura, o el reloj del sistema se atrasó (NTP): 0 puntos y
+    //   base nueva, para no quedar descartando muestras hasta alcanzarlo.
+    // - Lectura normal: 1 punto; dos casi juntas (el Timer reiniciado lee
+    //   otra vez enseguida): -1, en vez de anotar un 0 falso.
+    // - Cierre de tramo: los puntos que ocupa en la escala nueva (puede ser
+    //   0), sin pasar de un intervalo viejo (closingMax).
+    function pointsSince(time: real, now: real, closing: bool): int {
+        if (!time || now < time) return 0;
+        const n = Math.round((now - time) / interval);
+        if (closing) return Math.min(n, closingMax);
+        return n === 0 ? -1 : 1;
+    }
 
     function formatBytes(bytes: real): string {
         const units = ["B", "K", "M", "G", "T"];
@@ -121,10 +148,10 @@ Singleton {
         return d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${m}m` : `${m}m`;
     }
 
-    function pushHistory(list: list<real>, value: real): list<real> {
-        const next = list.slice(-(historyLength - 1));
-        next.push(value);
-        return next;
+    function pushHistory(list: list<real>, value: real, count = 1): list<real> {
+        const next = list.slice();
+        for (let i = 0; i < count; i++) next.push(value);
+        return next.slice(-historyLength);
     }
 
     function parseCpu(text: string): void {
@@ -132,14 +159,14 @@ Singleton {
         const idle = fields[3] + (fields[4] ?? 0);
         const total = fields.reduce((a, b) => a + b, 0);
         const now = Date.now();
-        // Dos lecturas casi juntas (base recién tomada): no hay tramo que
-        // medir; se conserva la base en vez de anotar un 0 falso.
-        if (previousCpu && now - previousCpu.time < minSpan) return;
-        if (previousCpu) {
+        const points = pointsSince(previousCpu?.time ?? 0, now, closingCpu);
+        closingCpu = false;
+        if (points < 0) return;
+        if (points > 0) {
             const dTotal = total - previousCpu.total;
             const dIdle = idle - previousCpu.idle;
             cpu = dTotal > 0 ? Math.max(0, Math.min(1, 1 - dIdle / dTotal)) : 0;
-            cpuHistory = pushHistory(cpuHistory, cpu);
+            cpuHistory = pushHistory(cpuHistory, cpu, points);
         }
         previousCpu = { total, idle, time: now };
     }
@@ -150,13 +177,22 @@ Singleton {
             const match = line.match(/^(\w+):\s+(\d+)/);
             if (match) info[match[1]] = Number(match[2]) * 1024;
         }
+        // Mismas reglas que CPU y red (también la primera lectura, que solo
+        // marca la base), para que los gráficos vayan en fase. Se decide
+        // antes de tocar los valores: una lectura ignorada no cambia lo que
+        // se ve sin cambiar también el gráfico.
+        const now = Date.now();
+        const points = pointsSince(memoryTime, now, closingMemory);
+        closingMemory = false;
+        if (points < 0) return;
         memoryTotal = info.MemTotal ?? 0;
         memoryUsed = memoryTotal - (info.MemAvailable ?? 0);
         memory = memoryTotal > 0 ? memoryUsed / memoryTotal : 0;
         swapTotal = info.SwapTotal ?? 0;
         swapUsed = swapTotal - (info.SwapFree ?? 0);
         swap = swapTotal > 0 ? swapUsed / swapTotal : 0;
-        memoryHistory = pushHistory(memoryHistory, memory);
+        if (points > 0) memoryHistory = pushHistory(memoryHistory, memory, points);
+        memoryTime = now;
     }
 
     function parseNet(text: string): void {
@@ -170,15 +206,15 @@ Singleton {
             tx += fields[8];
         }
         const now = Date.now();
-        if (previousNet && now - previousNet.time < minSpan) return;
-        if (previousNet) {
+        const points = pointsSince(previousNet?.time ?? 0, now, closingNet);
+        closingNet = false;
+        if (points < 0) return;
+        if (points > 0) {
             const seconds = (now - previousNet.time) / 1000;
-            if (seconds > 0) {
-                netDown = Math.max(0, (rx - previousNet.rx) / seconds);
-                netUp = Math.max(0, (tx - previousNet.tx) / seconds);
-                netDownHistory = pushHistory(netDownHistory, netDown);
-                netUpHistory = pushHistory(netUpHistory, netUp);
-            }
+            netDown = Math.max(0, (rx - previousNet.rx) / seconds);
+            netUp = Math.max(0, (tx - previousNet.tx) / seconds);
+            netDownHistory = pushHistory(netDownHistory, netDown, points);
+            netUpHistory = pushHistory(netUpHistory, netUp, points);
         }
         previousNet = { rx, tx, time: now };
     }
