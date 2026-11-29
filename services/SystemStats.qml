@@ -15,29 +15,54 @@ Singleton {
     readonly property int interval: GameMode.active && viewers === 0 ? 10000 : 2000
     readonly property int historyLength: 60
 
-    // Al abrir Recursos durante modo gaming pasamos de muestras de 10 s a
-    // muestras de 2 s; al cerrarlo, vuelve a 10 s. No mezclar ambas escalas.
-    onViewersChanged: {
-        if (!GameMode.active) return;
-        cpuHistory = [];
-        memoryHistory = [];
-        netDownHistory = [];
-        netUpHistory = [];
+    // Cada historial tiene una sola escala de tiempo. Cuando cambia el
+    // intervalo (modo gaming, o abrir/cerrar Recursos durante el modo gaming)
+    // se lo pasa a la escala nueva en vez de borrarlo: de 10 s a 2 s cada
+    // punto se repite 5 veces; de 2 s a 10 s cada 5 puntos se promedian en
+    // uno (lo mismo que mediría una muestra de 10 s, sin perder picos cortos).
+    // Así el gráfico no arranca vacío ni mezcla escalas.
+    // Escala del historial: se toma del intervalo real al crearse (puede
+    // arrancar en modo gaming); no es un binding porque onIntervalChanged
+    // necesita el valor viejo.
+    property int historyInterval: 0
+    Component.onCompleted: historyInterval = interval
+
+    function rescale(list: list<real>, factor: real): list<real> {
+        if (factor > 1) {
+            const out = [];
+            for (const v of list)
+                for (let i = 0; i < Math.round(factor); i++) out.push(v);
+            return out.slice(-historyLength);
+        }
+        if (factor < 1) {
+            const step = Math.round(1 / factor);
+            const out = [];
+            // Grupos alineados con el final (lo más reciente queda completo).
+            for (let end = list.length; end > 0; end -= step) {
+                const group = list.slice(Math.max(0, end - step), end);
+                out.unshift(group.reduce((a, b) => a + b, 0) / group.length);
+            }
+            return out;
+        }
+        return list;
     }
 
-    // Cada historial tiene una sola escala de tiempo: al entrar o salir del
-    // modo gaming (de 2 s a 10 s) se empieza de nuevo, en vez de mezclar
-    // muestras de 2 s con muestras de 10 s en el mismo gráfico. Si Recursos
-    // está abierto, el intervalo no cambia al entrar o salir de gaming.
-    Connections {
-        target: GameMode
-        function onActiveChanged(): void {
-            if (root.viewers > 0) return;
-            root.cpuHistory = [];
-            root.memoryHistory = [];
-            root.netDownHistory = [];
-            root.netUpHistory = [];
-        }
+    onIntervalChanged: {
+        if (historyInterval === 0) return;
+        const factor = historyInterval / interval;
+        historyInterval = interval;
+        cpuHistory = rescale(cpuHistory, factor);
+        memoryHistory = rescale(memoryHistory, factor);
+        netDownHistory = rescale(netDownHistory, factor);
+        netUpHistory = rescale(netUpHistory, factor);
+        // Nueva lectura de base ya mismo: el próximo punto mide justo un
+        // intervalo nuevo (ni el tramo largo del viejo ni una muestra de espera).
+        // Si el Timer reiniciado lee otra vez enseguida, parseCpu/parseNet
+        // descartan ese tramo demasiado corto (ver minSpan).
+        previousCpu = null;
+        previousNet = null;
+        stat.reload();
+        netdev.reload();
     }
 
     // Fracciones 0..1
@@ -73,6 +98,9 @@ Singleton {
     property string gpuBusyPath: ""
 
     property var previousCpu: null
+    // Tramo mínimo entre dos lecturas para anotar un punto: la mitad del
+    // intervalo (descarta lecturas dobles al cambiarlo).
+    readonly property int minSpan: interval / 2
     property var previousNet: null
 
     function formatBytes(bytes: real): string {
@@ -103,13 +131,17 @@ Singleton {
         const fields = text.split("\n")[0].trim().split(/\s+/).slice(1).map(Number);
         const idle = fields[3] + (fields[4] ?? 0);
         const total = fields.reduce((a, b) => a + b, 0);
+        const now = Date.now();
+        // Dos lecturas casi juntas (base recién tomada): no hay tramo que
+        // medir; se conserva la base en vez de anotar un 0 falso.
+        if (previousCpu && now - previousCpu.time < minSpan) return;
         if (previousCpu) {
             const dTotal = total - previousCpu.total;
             const dIdle = idle - previousCpu.idle;
             cpu = dTotal > 0 ? Math.max(0, Math.min(1, 1 - dIdle / dTotal)) : 0;
             cpuHistory = pushHistory(cpuHistory, cpu);
         }
-        previousCpu = { total, idle };
+        previousCpu = { total, idle, time: now };
     }
 
     function parseMemory(text: string): void {
@@ -138,6 +170,7 @@ Singleton {
             tx += fields[8];
         }
         const now = Date.now();
+        if (previousNet && now - previousNet.time < minSpan) return;
         if (previousNet) {
             const seconds = (now - previousNet.time) / 1000;
             if (seconds > 0) {
