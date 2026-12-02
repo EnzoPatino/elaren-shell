@@ -6,6 +6,7 @@ import "../../theme"
 import "../../config"
 import "../../components"
 import "../../services"
+import "../desktop"
 
 // Panel de Configuración de Elaren.
 //
@@ -40,15 +41,74 @@ PanelWindow {
     // Ordenadas por grupo: la barra lateral rotula cada grupo nuevo.
     readonly property list<var> pages: [
         { id: "appearance", group: "Personalización", name: "Apariencia", icon: "palette", description: "Color de acento y animaciones" },
-        { id: "wallpaper", group: "Personalización", name: "Fondo", icon: "wallpaper", description: "Quién dibuja el fondo y su movimiento" },
+        { id: "wallpaper", group: "Personalización", name: "Fondo", icon: "wallpaper", description: "Carrusel, quién dibuja el fondo y su movimiento" },
         { id: "bar", group: "Escritorio", name: "Barra superior", icon: "toolbar", description: "Ubicación, módulos, avatar e isla central" },
         { id: "dock", group: "Escritorio", name: "Dock", icon: "space_dashboard", description: "Comportamiento y tamaño de los iconos" },
-        { id: "widgets", group: "Escritorio", name: "Widgets", icon: "widgets", description: "Reloj, saludo, música, sistema y clima en el escritorio" },
-        { id: "visualizer", group: "Escritorio", name: "Visualizador", icon: "graphic_eq", description: "El espectro del audio sobre el fondo mientras suena música" },
+        { id: "widgets", group: "Escritorio", name: "Widgets", icon: "widgets", description: "Reloj, saludo, música, foto, visualizador, sistema y clima" },
         { id: "lockscreen", group: "Sistema", name: "Bloqueo", icon: "lock", description: "Pantalla de bloqueo de Elaren" },
         { id: "gaming", group: "Sistema", name: "Modo gaming", icon: "sports_esports", description: "Qué se apaga mientras jugás y cuándo se activa" },
         { id: "about", group: "Sistema", name: "Acerca de", icon: "info", description: "Archivo de configuración y restablecer" }
     ]
+    // Estilos que muestra el selector (StylePicker). `description` va al pie.
+    readonly property list<var> clockStyles: [
+        { id: "digital", name: "Digital", hint: "Dígitos que ruedan", description: "La hora grande con dígitos que ruedan al cambiar, y la fecha abajo." },
+        { id: "analog", name: "Analógico", hint: "Agujas con tic", description: "Esfera con agujas y un segundero que avanza con un pequeño rebote." },
+        { id: "words", name: "En palabras", hint: "Son las diez y cuarto", description: "La hora dicha como la dirías vos, redondeada a cinco minutos." },
+        { id: "sun", name: "Sol", hint: "Late con la música", description: "Esfera ondulada con la hora al medio. Mientras suena música, los rayos laten con el audio y el sol gira despacio." }
+    ]
+    readonly property list<var> visualizerStyles: [
+        { id: "wave", name: "Onda", hint: "Rellena" },
+        { id: "mirror", name: "Espejo", hint: "Onda doble" },
+        { id: "silk", name: "Seda", hint: "Cintas que se cruzan" },
+        { id: "stems", name: "Tallos", hint: "Líneas con punto" },
+        { id: "pills", name: "Píldoras", hint: "Desde el centro" }
+    ]
+
+    readonly property list<var> photoStyles: [
+        { id: "rounded", name: "Cuadro", hint: "Esquinas redondeadas", description: "La foto en un cuadro con las esquinas redondeadas." },
+        { id: "circle", name: "Círculo", hint: "Recorte redondo", description: "La foto recortada en un círculo." },
+        { id: "sun", name: "Sol", hint: "Borde ondulado", description: "La foto dentro de la silueta del sol, con el contorno del color de acento." },
+        { id: "polaroid", name: "Instantánea", hint: "Borde blanco", description: "Como una foto instantánea: borde blanco y un poco inclinada." }
+    ]
+
+    // Qué muestra y qué guarda el selector según el widget.
+    readonly property var pickerKinds: ({
+        clock: { title: "Estilo del reloj", options: clockStyles, preview: clockPreview },
+        visualizer: { title: "Estilo del visualizador", options: visualizerStyles, preview: spectrumPreview },
+        photo: { title: "Estilo del marco", options: photoStyles, preview: photoPreview }
+    })
+
+    function pickerCurrent(kind: string): string {
+        return kind === "clock" ? Config.widgetClockStyle : kind === "photo" ? Config.widgetPhotoStyle : Visualizer.style;
+    }
+
+    function applyPicker(kind: string, id: string): void {
+        if (kind === "clock") Config.widgetClockStyle = id;
+        else if (kind === "photo") Config.widgetPhotoStyle = id;
+        else Config.visualizerStyle = id;
+    }
+
+    // El diálogo de KDE queda debajo del panel (capa Overlay): se cierra el
+    // panel mientras se elige y se vuelve a abrir al terminar.
+    function pickPhoto(kind: string): void {
+        Settings.hide();
+        PhotoFrame.pick(kind);
+    }
+    Connections {
+        target: PhotoFrame
+        function onPickFinished() { Settings.show("widgets"); }
+    }
+
+    function editDesktop(): void {
+        Settings.hide();
+        WidgetEditor.edit();
+    }
+
+    function openPicker(kind: string): void {
+        picker.kind = kind;
+        picker.show();
+    }
+
     readonly property var currentPage: pages.find(p => p.id === Settings.page) ?? pages[0]
     property int slideDirection: 1
 
@@ -57,6 +117,7 @@ PanelWindow {
         const to = pages.findIndex(p => p.id === id);
         if (from === to) return;
         slideDirection = to > from ? 1 : -1;
+        picker.close();
         Settings.page = id;
         pageSlide.restart();
     }
@@ -67,6 +128,7 @@ PanelWindow {
             progressAnim.easing.bezierCurve = Settings.open ? Theme.anim.expressive : Theme.anim.emphasizedAccel;
             progressAnim.duration = Settings.open ? Theme.anim.slow : Theme.anim.normal;
             root.progress = Settings.open ? 1 : 0;
+            picker.close();
             if (Settings.open) {
                 AppLauncher.hide();
                 keyCatcher.forceActiveFocus();
@@ -106,10 +168,20 @@ PanelWindow {
         }
     }
 
-    // Con el panel cerrado las vistas previas no reciben datos: si no, las
-    // seis (la grande y las cinco tarjetas de estilo) se recalculaban en cada
-    // cuadro del espectro aunque nadie las viera (~16 ms por cuadro).
-    readonly property bool previewing: visible && Settings.page === "visualizer"
+    // Las vistas previas animadas viven en el selector de estilos: con el
+    // selector cerrado no reciben datos. Si no, las tarjetas se recalculaban
+    // en cada cuadro del espectro aunque nadie las viera (~16 ms por cuadro).
+    readonly property bool previewing: visible && picker.visible
+    Binding {
+        target: Visualizer
+        property: "previewActive"
+        value: root.previewing && Media.playing
+    }
+    SystemClock {
+        id: previewClock
+        enabled: root.previewing
+        precision: SystemClock.Seconds
+    }
     readonly property list<real> previewValues: !previewing ? [] : liveAudio ? Visualizer.display : demo
     readonly property list<real> previewCaps: !previewing ? [] : liveAudio ? Visualizer.caps : demoCaps
     readonly property color previewColor: Config.visualizerColor === "cover" && Media.available ? Media.accent : Theme.primary
@@ -132,7 +204,7 @@ PanelWindow {
     Item {
         id: keyCatcher
         focus: true
-        Keys.onEscapePressed: Settings.hide()
+        Keys.onEscapePressed: picker.open ? picker.close() : Settings.hide()
     }
 
     Rectangle {
@@ -392,7 +464,6 @@ PanelWindow {
                     width: scroller.width - 8
                     sourceComponent: {
                         switch (root.currentPage.id) {
-                        case "visualizer": return visualizerPage;
                         case "widgets": return widgetsPage;
                         case "bar": return barPage;
                         case "dock": return dockPage;
@@ -407,6 +478,22 @@ PanelWindow {
                 }
             }
 
+            StylePicker {
+                id: picker
+
+                // "clock" | "visualizer" | "photo" (ver root.pickerKinds)
+                property string kind: "clock"
+                readonly property var spec: root.pickerKinds[kind]
+
+                anchors.fill: parent
+                z: 10
+                title: spec.title
+                options: spec.options
+                current: root.pickerCurrent(kind)
+                preview: spec.preview
+                onApplied: id => root.applyPicker(kind, id)
+            }
+
             ParallelAnimation {
                 id: pageSlide
                 Anim { target: pageLoader; property: "x"; from: 40 * root.slideDirection; to: 0; duration: Theme.anim.slow; easing.bezierCurve: Theme.anim.expressive }
@@ -417,215 +504,220 @@ PanelWindow {
 
     // ══ Páginas ═══════════════════════════════════════════════════════════
 
-    // ── Visualizador ──────────────────────────────────────────────────────
+    // ── Vistas previas del selector de estilos ───────────────────────────
+    // El reloj de verdad (ClockFace) achicado para entrar en la tarjeta.
     Component {
-        id: visualizerPage
+        id: clockPreview
+
+        Item {
+            id: clockBox
+            property string styleId
+
+            ClockFace {
+                anchors.centerIn: parent
+                style: clockBox.styleId
+                now: previewClock.date
+                showSeconds: Config.widgetClockSeconds
+                card: Config.widgetCards
+                sunValues: root.previewValues
+                sunTime: root.previewTime
+                scale: Math.min(1, clockBox.width / Math.max(1, implicitWidth), clockBox.height / Math.max(1, implicitHeight))
+            }
+        }
+    }
+
+    Component {
+        id: spectrumPreview
+
+        Item {
+            id: spectrumBox
+            property string styleId
+
+            SpectrumView {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                height: parent.height * 0.6
+                values: root.previewValues.filter((_, i) => i % 2 === 0)
+                caps: root.previewCaps.filter((_, i) => i % 2 === 0)
+                style: spectrumBox.styleId
+                colorMode: Config.visualizerColor
+                color: root.previewColor
+                barWidth: Config.visualizerBarWidth
+                showCaps: Config.visualizerCaps
+                time: root.previewTime
+                lineWidth: 2
+            }
+        }
+    }
+
+    Component {
+        id: photoPreview
+
+        Item {
+            id: photoBox
+            property string styleId
+
+            PhotoView {
+                anchors.centerIn: parent
+                style: photoBox.styleId
+                source: PhotoFrame.source
+                scale: Math.min(1, photoBox.width / Math.max(1, implicitWidth), photoBox.height / Math.max(1, implicitHeight))
+            }
+        }
+    }
+
+    // ── Widgets de escritorio ─────────────────────────────────────────────
+    Component {
+        id: widgetsPage
 
         Column {
             spacing: 20
 
-            // Vista previa grande, con la configuración actual
-            Rectangle {
-                width: parent.width
-                height: 170
-                radius: Theme.radius.large
-                color: Qt.alpha("black", 0.25)
-                border.width: 1
-                border.color: Qt.alpha(root.previewColor, 0.25)
-                clip: true
+            SettingsCard {
+                title: "Reloj y saludo"
+                icon: "schedule"
 
-                Rectangle {
-                    anchors.fill: parent
-                    gradient: Gradient {
-                        GradientStop { position: 0.4; color: "transparent" }
-                        GradientStop { position: 1; color: Qt.alpha(root.previewColor, 0.18) }
-                    }
+                SwitchRow {
+                    icon: "schedule"
+                    title: "Reloj"
+                    description: "Hora grande sobre el escritorio"
+                    checked: Config.widgetClockEnabled
+                    onToggled: value => Config.widgetClockEnabled = value
                 }
-
-                SpectrumView {
-                    anchors.fill: parent
-                    anchors.margins: 16
-                    anchors.bottomMargin: 8
-                    values: root.previewValues
-                    caps: root.previewCaps
-                    style: Visualizer.style
-                    colorMode: Config.visualizerColor
-                    color: root.previewColor
-                    maxHeight: height * Math.min(1, Config.visualizerHeight / 260)
-                    barWidth: Config.visualizerBarWidth
-                    showCaps: Config.visualizerCaps
-                    time: root.previewTime
-                    opacity: Config.visualizerOpacity
+                StyleRow {
+                    visible: Config.widgetClockEnabled
+                    icon: "style"
+                    title: "Estilo del reloj"
+                    value: root.clockStyles.find(o => o.id === Config.widgetClockStyle)?.name ?? ""
+                    onPick: root.openPicker("clock")
                 }
-
-                Rectangle {
-                    anchors.top: parent.top
-                    anchors.left: parent.left
-                    anchors.margins: 12
-                    width: liveLabel.implicitWidth + 20
-                    height: 24
-                    radius: 12
-                    color: Qt.alpha("black", 0.35)
-
-                    Row {
-                        id: liveLabel
-                        anchors.centerIn: parent
-                        spacing: 6
-
-                        Rectangle {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 7
-                            height: 7
-                            radius: 3.5
-                            color: root.liveAudio ? Theme.error : Theme.textMuted
-
-                            SequentialAnimation on opacity {
-                                running: root.liveAudio && root.visible
-                                loops: Animation.Infinite
-                                NumberAnimation { to: 0.3; duration: 600 }
-                                NumberAnimation { to: 1; duration: 600 }
-                            }
-                        }
-                        StyledText {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: root.liveAudio ? "EN VIVO · " + Media.title : "VISTA PREVIA"
-                            font.pixelSize: 10
-                            font.weight: Font.Bold
-                            font.letterSpacing: 1
-                            width: Math.min(implicitWidth, 360)
-                            elide: Text.ElideRight
-                        }
-                    }
+                SwitchRow {
+                    visible: Config.widgetClockEnabled && Config.widgetClockStyle === "digital"
+                    icon: "timer"
+                    title: "Mostrar segundos"
+                    checked: Config.widgetClockSeconds
+                    onToggled: value => Config.widgetClockSeconds = value
+                }
+                SwitchRow {
+                    icon: "waving_hand"
+                    title: "Saludo"
+                    description: "Buenos días / tardes / noches, con clima y música"
+                    checked: Config.widgetGreetingEnabled
+                    onToggled: value => Config.widgetGreetingEnabled = value
                 }
             }
 
             SettingsCard {
-                title: "General"
-                icon: "visibility"
+                title: "Música"
+                icon: "album"
+
+                SwitchRow {
+                    icon: "album"
+                    title: "Tarjeta de música"
+                    description: "Solo aparece con un reproductor abierto"
+                    checked: Config.widgetMediaEnabled
+                    onToggled: value => Config.widgetMediaEnabled = value
+                }
+                ChoiceRow {
+                    visible: Config.widgetMediaEnabled
+                    icon: "lyrics"
+                    title: "Qué muestra"
+                    description: Config.widgetMediaMode === "lyrics"
+                        ? "La letra en tiempo real (LRCLIB). Si no hay letra sincronizada, la tarjeta normal"
+                        : "Portada, progreso y controles"
+                    current: Config.widgetMediaMode
+                    options: [
+                        { value: "player", label: "Reproductor", icon: "music_note" },
+                        { value: "lyrics", label: "Letra", icon: "lyrics" }
+                    ]
+                    onChosen: value => Config.widgetMediaMode = value
+                }
+            }
+
+            SettingsCard {
+                title: "Foto"
+                icon: "photo"
+
+                SwitchRow {
+                    icon: "photo"
+                    title: "Marco de fotos"
+                    description: "Una foto fija, o una carpeta que va cambiando al azar"
+                    checked: Config.widgetPhotoEnabled
+                    onToggled: value => Config.widgetPhotoEnabled = value
+                }
+                StyleRow {
+                    visible: Config.widgetPhotoEnabled
+                    icon: "style"
+                    title: "Estilo del marco"
+                    value: root.photoStyles.find(o => o.id === Config.widgetPhotoStyle)?.name ?? ""
+                    onPick: root.openPicker("photo")
+                }
+                TextFieldRow {
+                    visible: Config.widgetPhotoEnabled
+                    icon: "folder_open"
+                    title: "Foto o carpeta"
+                    description: !Config.widgetPhotoPath ? "Pegá la ruta de una imagen o de una carpeta"
+                        : PhotoFrame.isFolder ? (PhotoFrame.photos.length === 1 ? "1 foto en la carpeta" : `${PhotoFrame.photos.length} fotos en la carpeta`)
+                        : "Una sola foto, fija"
+                    text: Config.widgetPhotoPath
+                    placeholder: "Ej.: ~/Imágenes/Viajes"
+                    onCommitted: value => Config.widgetPhotoPath = value.trim()
+                }
+                RowBase {
+                    visible: Config.widgetPhotoEnabled && PhotoFrame.canPick
+                    icon: "image_search"
+                    title: "Buscar en el explorador"
+
+                    Row {
+                        spacing: 8
+
+                        ActionButton {
+                            label: "Foto"
+                            onClicked: root.pickPhoto("file")
+                        }
+                        ActionButton {
+                            label: "Carpeta"
+                            onClicked: root.pickPhoto("folder")
+                        }
+                    }
+                }
+                ChoiceRow {
+                    visible: Config.widgetPhotoEnabled && PhotoFrame.isFolder
+                    icon: "shuffle"
+                    title: "Cambiar de foto"
+                    description: "Elige otra de la carpeta, al azar"
+                    current: Config.widgetPhotoInterval
+                    options: [
+                        { value: 0, label: "Nunca" },
+                        { value: 5, label: "5 min" },
+                        { value: 30, label: "30 min" },
+                        { value: 60, label: "1 h" }
+                    ]
+                    onChosen: value => Config.widgetPhotoInterval = value
+                }
+            }
+
+            SettingsCard {
+                title: "Visualizador"
+                icon: "graphic_eq"
 
                 SwitchRow {
                     icon: "visibility"
                     title: "Mostrar visualizador"
-                    description: "Aparece sobre el fondo mientras suena música"
+                    description: "El espectro del audio sobre el fondo mientras suena música"
                     checked: Config.visualizerEnabled
                     onToggled: value => Config.visualizerEnabled = value
                 }
-            }
-
-            // Selector de estilo con mini-vistas animadas
-            SettingsCard {
-                title: "Estilo"
-                icon: "auto_awesome"
-
-                Grid {
-                    id: styleGrid
-                    width: parent.width
-                    columns: 5
-                    spacing: 8
-                    padding: 8
-
-                    readonly property real cardWidth: (width - padding * 2 - spacing * (columns - 1)) / columns
-
-                    Repeater {
-                        model: [
-                            { id: "wave", name: "Onda", hint: "Rellena" },
-                            { id: "mirror", name: "Espejo", hint: "Onda doble" },
-                            { id: "silk", name: "Seda", hint: "Cintas que se cruzan" },
-                            { id: "stems", name: "Tallos", hint: "Líneas con punto" },
-                            { id: "pills", name: "Píldoras", hint: "Desde el centro" }
-                        ]
-
-                        Rectangle {
-                            id: styleCard
-
-                            required property var modelData
-                            readonly property bool selected: Visualizer.style === modelData.id
-
-                            width: styleGrid.cardWidth
-                            height: 118
-                            radius: 14
-                            color: selected ? Qt.alpha(Theme.primary, 0.14) : Qt.alpha("black", 0.2)
-                            border.width: selected ? 2 : 1
-                            border.color: selected ? Theme.primary : Qt.alpha("white", 0.06)
-                            scale: cardTouch.pressed ? 0.95 : cardTouch.containsMouse ? 1.03 : 1
-
-                            Behavior on color { CAnim {} }
-                            Behavior on scale { Anim { duration: Theme.anim.fast; easing.bezierCurve: Theme.anim.expressiveFast } }
-
-                            SpectrumView {
-                                anchors.top: parent.top
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.margins: 10
-                                height: 62
-                                values: root.previewValues.filter((_, i) => i % 2 === 0)
-                                caps: root.previewCaps.filter((_, i) => i % 2 === 0)
-                                style: styleCard.modelData.id
-                                colorMode: Config.visualizerColor
-                                color: root.previewColor
-                                barWidth: Config.visualizerBarWidth
-                                showCaps: Config.visualizerCaps
-                                time: root.previewTime
-                                lineWidth: 2
-                            }
-
-                            Column {
-                                anchors.left: parent.left
-                                anchors.bottom: parent.bottom
-                                anchors.margins: 10
-                                spacing: 0
-
-                                StyledText {
-                                    text: styleCard.modelData.name
-                                    font.weight: Font.Bold
-                                    color: styleCard.selected ? Theme.primary : Theme.text
-                                }
-                                StyledText {
-                                    text: styleCard.modelData.hint
-                                    color: Theme.textMuted
-                                    font.pixelSize: 10
-                                }
-                            }
-
-                            // Tilde de seleccionado
-                            Rectangle {
-                                anchors.right: parent.right
-                                anchors.bottom: parent.bottom
-                                anchors.margins: 10
-                                width: 20
-                                height: 20
-                                radius: 10
-                                color: Theme.primary
-                                scale: styleCard.selected ? 1 : 0
-
-                                Behavior on scale { Anim { easing.bezierCurve: Theme.anim.expressiveFast } }
-
-                                MaterialIcon {
-                                    anchors.centerIn: parent
-                                    text: "check"
-                                    font.pixelSize: 14
-                                    color: Theme.textOnPrimary
-                                    animateChange: false
-                                }
-                            }
-
-                            MouseArea {
-                                id: cardTouch
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: Config.visualizerStyle = styleCard.modelData.id
-                            }
-                        }
-                    }
+                StyleRow {
+                    visible: Config.visualizerEnabled
+                    icon: "auto_awesome"
+                    title: "Estilo del visualizador"
+                    value: root.visualizerStyles.find(o => o.id === Visualizer.style)?.name ?? ""
+                    onPick: root.openPicker("visualizer")
                 }
-            }
-
-            SettingsCard {
-                title: "Color y forma"
-                icon: "brush"
-
                 ChoiceRow {
+                    visible: Config.visualizerEnabled
                     icon: "colorize"
                     title: "Color"
                     description: "De dónde sale el color del espectro"
@@ -640,13 +732,14 @@ PanelWindow {
                 SwitchRow {
                     icon: "vertical_align_top"
                     // Solo los tallos tienen tapitas: el punto queda arriba y cae despacio.
-                    visible: Visualizer.style === "stems"
+                    visible: Config.visualizerEnabled && Visualizer.style === "stems"
                     title: "Tapitas"
                     description: "El punto de cada tallo queda arriba y cae despacio"
                     checked: Config.visualizerCaps
                     onToggled: value => Config.visualizerCaps = value
                 }
                 SliderRow {
+                    visible: Config.visualizerEnabled
                     icon: "view_week"
                     title: "Detalle"
                     description: "Cuántas frecuencias se dibujan"
@@ -659,7 +752,7 @@ PanelWindow {
                 }
                 SliderRow {
                     icon: "width"
-                    visible: Visualizer.style === "pills"
+                    visible: Config.visualizerEnabled && Visualizer.style === "pills"
                     title: "Grosor de las píldoras"
                     value: Config.visualizerBarWidth
                     from: 0.2
@@ -668,13 +761,8 @@ PanelWindow {
                     display: v => Math.round(v * 100) + "%"
                     onMoved: value => Config.visualizerBarWidth = value
                 }
-            }
-
-            SettingsCard {
-                title: "Tamaño y respuesta"
-                icon: "tune"
-
                 SliderRow {
+                    visible: Config.visualizerEnabled
                     icon: "height"
                     title: "Altura"
                     description: "Hasta dónde llega el espectro"
@@ -686,6 +774,7 @@ PanelWindow {
                     onMoved: value => Config.visualizerHeight = Math.round(value)
                 }
                 SliderRow {
+                    visible: Config.visualizerEnabled
                     icon: "opacity"
                     title: "Opacidad"
                     value: Config.visualizerOpacity
@@ -696,6 +785,7 @@ PanelWindow {
                     onMoved: value => Config.visualizerOpacity = value
                 }
                 SliderRow {
+                    visible: Config.visualizerEnabled
                     icon: "speed"
                     title: "Sensibilidad"
                     description: "Cuánto saltan las barras con el volumen"
@@ -709,7 +799,8 @@ PanelWindow {
             }
 
             SettingsCard {
-                title: "Ubicación"
+                visible: Config.visualizerEnabled
+                title: "Ubicación del visualizador"
                 icon: "open_with"
 
                 RowBase {
@@ -787,92 +878,6 @@ PanelWindow {
                 }
             }
 
-            ResetButton { section: "visualizer" }
-
-            StyledText {
-                width: parent.width
-                visible: !Visualizer.available
-                wrapMode: Text.Wrap
-                color: Theme.textMuted
-                font.pixelSize: Theme.font.small
-                text: "Consejo: instalá cava (sudo apt install cava) para ver el espectro real de la música. Sin cava, las barras siguen el volumen real pero el reparto entre graves y agudos es aproximado."
-            }
-        }
-    }
-
-    // ── Widgets de escritorio ─────────────────────────────────────────────
-    Component {
-        id: widgetsPage
-
-        Column {
-            spacing: 20
-
-            SettingsCard {
-                title: "Reloj y saludo"
-                icon: "schedule"
-
-                SwitchRow {
-                    icon: "schedule"
-                    title: "Reloj"
-                    description: "Hora grande sobre el escritorio"
-                    checked: Config.widgetClockEnabled
-                    onToggled: value => Config.widgetClockEnabled = value
-                }
-                ChoiceRow {
-                    visible: Config.widgetClockEnabled
-                    icon: "style"
-                    title: "Estilo del reloj"
-                    current: Config.widgetClockStyle
-                    options: [
-                        { value: "digital", label: "Digital", icon: "pin" },
-                        { value: "analog", label: "Analógico", icon: "nest_clock_farsight_analog" },
-                        { value: "words", label: "En palabras", icon: "text_fields" }
-                    ]
-                    onChosen: value => Config.widgetClockStyle = value
-                }
-                SwitchRow {
-                    visible: Config.widgetClockEnabled && Config.widgetClockStyle === "digital"
-                    icon: "timer"
-                    title: "Mostrar segundos"
-                    checked: Config.widgetClockSeconds
-                    onToggled: value => Config.widgetClockSeconds = value
-                }
-                SwitchRow {
-                    icon: "waving_hand"
-                    title: "Saludo"
-                    description: "Buenos días / tardes / noches, con clima y música"
-                    checked: Config.widgetGreetingEnabled
-                    onToggled: value => Config.widgetGreetingEnabled = value
-                }
-            }
-
-            SettingsCard {
-                title: "Música"
-                icon: "album"
-
-                SwitchRow {
-                    icon: "album"
-                    title: "Tarjeta de música"
-                    description: "Solo aparece con un reproductor abierto"
-                    checked: Config.widgetMediaEnabled
-                    onToggled: value => Config.widgetMediaEnabled = value
-                }
-                ChoiceRow {
-                    visible: Config.widgetMediaEnabled
-                    icon: "lyrics"
-                    title: "Qué muestra"
-                    description: Config.widgetMediaMode === "lyrics"
-                        ? "La letra en tiempo real (LRCLIB). Si no hay letra sincronizada, la tarjeta normal"
-                        : "Portada, progreso y controles"
-                    current: Config.widgetMediaMode
-                    options: [
-                        { value: "player", label: "Reproductor", icon: "music_note" },
-                        { value: "lyrics", label: "Letra", icon: "lyrics" }
-                    ]
-                    onChosen: value => Config.widgetMediaMode = value
-                }
-            }
-
             SettingsCard {
                 title: "Información"
                 icon: "info"
@@ -906,6 +911,17 @@ PanelWindow {
                 title: "Aspecto y posición"
                 icon: "tune"
 
+                RowBase {
+                    icon: "edit"
+                    title: "Editar en el escritorio"
+                    description: "Mover, cambiar el tamaño de cada uno, agregar y quitar. También con clic derecho sobre un widget"
+
+                    ActionButton {
+                        label: "Editar"
+                        onClicked: root.editDesktop()
+                    }
+                }
+
                 SwitchRow {
                     icon: "crop_square"
                     title: "Tarjetas de vidrio"
@@ -915,7 +931,8 @@ PanelWindow {
                 }
                 SliderRow {
                     icon: "aspect_ratio"
-                    title: "Tamaño"
+                    title: "Tamaño de todos"
+                    description: "Cada uno, además, tiene su tamaño propio en el modo edición"
                     value: Config.widgetScale
                     from: 0.6
                     to: 1.6
@@ -926,13 +943,22 @@ PanelWindow {
                 SwitchRow {
                     icon: "lock"
                     title: "Bloquear posición"
-                    description: "Si está desbloqueado, se arrastran con el ratón"
+                    description: "Bloqueados, solo se mueven en el modo edición"
                     checked: Config.widgetsLocked
                     onToggled: value => Config.widgetsLocked = value
                 }
             }
 
-            ResetButton { section: "widget|weatherCity" }
+            ResetButton { section: "widget|weatherCity|visualizer" }
+
+            StyledText {
+                width: parent.width
+                visible: Config.visualizerEnabled && !Visualizer.available
+                wrapMode: Text.Wrap
+                color: Theme.textMuted
+                font.pixelSize: Theme.font.small
+                text: "Consejo: instalá cava (sudo apt install cava) para ver el espectro real de la música. Sin cava, las barras siguen el volumen real pero el reparto entre graves y agudos es aproximado."
+            }
         }
     }
 
@@ -1394,6 +1420,19 @@ PanelWindow {
                 title: "Fondo de pantalla"
                 icon: "wallpaper"
 
+                RowBase {
+                    icon: "view_carousel"
+                    title: "Carrusel de fondos"
+                    description: "Recorré tus carpetas con vista previa. Para un atajo (p. ej. Super+W): call wallpapers toggle"
+
+                    ActionButton {
+                        label: "Abrir"
+                        onClicked: {
+                            Settings.hide();
+                            WallpaperCarousel.show();
+                        }
+                    }
+                }
                 ChoiceRow {
                     icon: "brush"
                     title: "Quién dibuja el fondo"
@@ -1700,6 +1739,30 @@ PanelWindow {
         StateLayer {
             radius: 16
             onClicked: action.clicked()
+        }
+    }
+
+    // Fila que muestra el estilo en uso y abre el selector con vistas previas.
+    component StyleRow: RowBase {
+        id: styleRow
+
+        property string value
+        signal pick()
+
+        Row {
+            spacing: 12
+
+            StyledText {
+                anchors.verticalCenter: parent.verticalCenter
+                text: styleRow.value
+                color: Theme.textMuted
+                animate: true
+            }
+            ActionButton {
+                anchors.verticalCenter: parent.verticalCenter
+                label: "Elegir"
+                onClicked: styleRow.pick()
+            }
         }
     }
 

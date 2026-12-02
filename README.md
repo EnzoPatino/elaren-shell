@@ -194,6 +194,7 @@ bindel = , XF86MonBrightnessDown, exec, $elaren brightness down
 
 # Opcionales
 bind = SUPER, SPACE, exec, $elaren launcher toggle
+bind = SUPER, W, exec, $elaren wallpapers toggle
 bind = SUPER, L, exec, $elaren power lock
 bind = , Print, exec, $elaren screenshot region
 ```
@@ -321,8 +322,11 @@ segundo clic).
 
 Sobre el fondo y debajo de las ventanas (Configuración → Widgets):
 
-- **Reloj**: digital (dígitos que ruedan), analógico (segundero elástico) o en
-  palabras ("Son las diez y cuarto").
+- **Reloj**: digital (dígitos que ruedan), analógico (segundero elástico), en
+  palabras ("Son las diez y cuarto") o **Sol**: una esfera ondulada con la hora
+  al medio, cuyos rayos laten con la música mientras suena. El estilo se elige
+  con **Elegir**, que abre las vistas previas en vivo; **Aplicar** lo deja
+  puesto y **Volver** sale sin cambiar nada.
 - **Saludo**: buenos días / tardes / noches, con clima y el tema que suena.
 - **Música**: portada, progreso, controles y mini-espectro (solo con un
   reproductor abierto). En modo **Letra** muestra solo la letra sincronizada en
@@ -331,9 +335,32 @@ Sobre el fondo y debajo de las ventanas (Configuración → Widgets):
 - **Monitor del sistema**: CPU, memoria, temperatura, red y tiempo encendido.
 - **Clima**: actual y 3 días, vía [Open-Meteo](https://open-meteo.com) para la
   ciudad que configures (solo se envía el nombre de la ciudad).
+- **Foto**: una imagen fija o una carpeta que cambia al azar cada tanto (5 min,
+  30 min o 1 h). Estilos: cuadro, círculo, sol o instantánea. La ruta se pega
+  en Configuración → Widgets o se busca con un diálogo (`kdialog` en Plasma o
+  `zenity`, lo habitual en Hyprland; los dos son opcionales).
 
 Se arrastran para acomodarlos (con imán a bordes y centro) y la posición se
 guarda; se pueden bloquear, escalar y mostrar con o sin tarjeta de vidrio.
+
+**Modo edición**: clic derecho sobre cualquier widget (o Configuración →
+Widgets → Editar, o `call widgets edit`). Mientras dura, la capa sube por
+encima de las ventanas, todos se arrastran aunque estén bloqueados, la esquina
+inferior derecha cambia el tamaño de cada uno, la cruz lo quita, y la barra de
+arriba agrega los que faltan. Esc, un clic en el vacío o **Listo** terminan.
+
+### Carrusel de fondos
+
+Una tira de fondos a pantalla completa para cambiar rápido: el que está al
+frente se ve de fondo antes de ponerlo. Arriba, una pastilla por carpeta (la
+de Configuración → Fondo y las de la biblioteca de skwd-wall, con sus
+subcarpetas) para filtrar. Se abre con `call wallpapers toggle` (asignalo a
+un atajo, p. ej. Super+W) o desde Configuración → Fondo.
+
+← → o la rueda recorren, Tab cambia de carpeta, Enter o un clic en el del
+frente lo pone, y Esc o un clic afuera salen sin cambiar nada. Solo existe
+abierto; las vistas previas grandes se cargan cuando la selección se queda
+quieta y los videos se muestran con su miniatura hasta ponerlos.
 
 ### Visualizador
 
@@ -342,7 +369,8 @@ espectro del audio con el color de la portada. Estilos `wave` (onda),
 `mirror` (espejo), `silk` (seda: cintas que se cruzan), `stems` (tallos:
 líneas finas con un punto) y `pills` (píldoras desde el centro); color de la
 portada, del tema o arcoíris; altura, opacidad, detalle, sensibilidad, grosor
-de las píldoras y tapitas de los tallos en Configuración → Visualizador.
+de las píldoras y tapitas de los tallos en Configuración → Widgets →
+Visualizador (el estilo, con el mismo selector de vistas previas del reloj).
 
 Va en cualquier lugar de la pantalla y puede crecer hacia cualquier lado. Con
 **Mover** (o `call visualizer place`) se acomoda con el ratón: arrastrar para
@@ -367,9 +395,9 @@ apagás a mano durante un juego, no vuelve a prenderse hasta el próximo.
 ### Configuración
 
 Engranaje en el lanzador, **clic derecho en "Apps"** o
-`call settings toggle`. Páginas: Visualizador, Widgets, Apariencia, Barra
-superior, Dock, Fondo, Modo gaming, Bloqueo y Acerca de. Los cambios se
-aplican al instante y se guardan en `~/.config/elaren/settings.json`
+`call settings toggle`. Páginas: Widgets (con el visualizador), Apariencia,
+Barra superior, Dock, Fondo, Modo gaming, Bloqueo y Acerca de. Los cambios se
+aplican al instante (salvo los estilos, que se confirman con **Aplicar**) y se guardan en `~/.config/elaren/settings.json`
 (editable a mano: se recarga solo).
 
 ### Animaciones
@@ -467,10 +495,12 @@ o con `bind` en `hyprland.conf`. `qs ipc -p <ruta>/shell.qml show` lista todo.
 | `screenshot` | `region`, `fullscreen`, `window`, `monitor` | `call screenshot region` |
 | `gamemode` | `toggle`, `enable`, `disable`, `status` | `call gamemode toggle` |
 | `visualizer` | `cycle`, `setStyle <estilo>`, `place`, `done`, `setDirection <dir>` | `call visualizer setStyle wave` |
+| `widgets` | `edit`, `done`, `toggle` (modo edición del escritorio) | `call widgets edit` |
+| `wallpapers` | `toggle`, `open`, `close` (carrusel de fondos) | `call wallpapers toggle` |
 | `lockscreen` | `install`, `uninstall`, `test`, `status` (Plasma) | `call lockscreen status` |
 
-Páginas de `openPage`: `visualizer`, `widgets`, `appearance`, `bar`, `dock`,
-`wallpaper`, `gaming`, `lockscreen`, `about`.
+Páginas de `openPage`: `widgets`, `appearance`, `bar`, `dock`, `wallpaper`,
+`gaming`, `lockscreen`, `about` (`visualizer` sigue andando y abre Widgets).
 
 En Plasma conviene lanzar las capturas desde Elaren (`call screenshot …`): así
 primero cierra los popups y después abre Spectacle, que si no los congela en
