@@ -32,6 +32,19 @@ Singleton {
     readonly property string currentDesktop: backend?.currentDesktop ?? ""
     // Nombre de la pantalla enfocada ("" si el compositor no lo informa).
     readonly property string focusedScreen: backend?.focusedScreen ?? ""
+
+    // Pregunta la pantalla enfocada en el momento; contesta con
+    // `focusedScreenAnswered(name)` ("" si no se sabe). Hyprland la conoce
+    // siempre; KWin hay que preguntarle (la del puntero).
+    signal focusedScreenAnswered(name: string)
+    function queryFocusedScreen(): void {
+        if (hyprland) focusedScreenAnswered(focusedScreen);
+        else KWin.queryFocusedScreen();
+    }
+    Connections {
+        target: root.hyprland ? null : KWin
+        function onFocusedScreenAnswered(name: string) { root.focusedScreenAnswered(name); }
+    }
     readonly property string activeWindow: backend?.activeWindow ?? ""
     readonly property list<var> windows: backend?.windows ?? []
     // id de ventana → título actual (cambia mucho más seguido que `windows`)

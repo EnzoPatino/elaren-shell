@@ -35,6 +35,7 @@ INTROSPECTION = f"""
 <node>
   <interface name="{BUS_NAME}">
     <method name="Push"><arg type="s" name="state" direction="in"/></method>
+    <method name="Screen"><arg type="s" name="name" direction="in"/></method>
   </interface>
 </node>
 """
@@ -108,6 +109,13 @@ def build_command(cmd):
             "(function(){const d = workspace.desktops.find(d => d.id === "
             + json.dumps(cmd["id"]) + "); if (d) workspace.currentDesktop = d;})();"
         )
+    if kind == "screen":
+        # Pantalla activa de KWin (por defecto, la que tiene el puntero). No
+        # tiene señal de cambio: se pregunta cuando hace falta.
+        return (
+            'callDBus("dev.elaren.Bridge", "/dev/elaren/Bridge", "dev.elaren.Bridge", "Screen",'
+            " workspace.activeScreen ? workspace.activeScreen.name : \"\");"
+        )
     if kind == "desktopStep":
         step = int(cmd.get("step", 1))
         return (
@@ -154,6 +162,9 @@ def on_method_call(_conn, _sender, _path, _iface, method, params, invocation):
     if method == "Push":
         state = params.unpack()[0]
         sys.stdout.write(state.replace("\n", " ") + "\n")
+        sys.stdout.flush()
+    elif method == "Screen":
+        sys.stdout.write(json.dumps({"screen": params.unpack()[0]}) + "\n")
         sys.stdout.flush()
     invocation.return_value(None)
 

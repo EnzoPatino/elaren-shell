@@ -36,6 +36,14 @@ Singleton {
     function switchDesktop(id: string): void { send({ cmd: "desktop", id }); }
     function stepDesktop(step: int): void { send({ cmd: "desktopStep", step }); }
 
+    // Pantalla activa (la del puntero): KWin no avisa cuando cambia, así que
+    // se pregunta y la respuesta llega por `focusedScreenAnswered`.
+    signal focusedScreenAnswered(name: string)
+    function queryFocusedScreen(): void {
+        if (bridge.running) send({ cmd: "screen" });
+        else focusedScreenAnswered("");
+    }
+
     function send(command: var): void {
         if (bridge.running) bridge.write(JSON.stringify(command) + "\n");
     }
@@ -50,6 +58,11 @@ Singleton {
             state = JSON.parse(line);
         } catch (e) {
             console.warn("kwin-bridge: JSON inválido", e);
+            return;
+        }
+        // Respuesta a queryFocusedScreen (no es un estado completo).
+        if (state.screen !== undefined && state.desktops === undefined) {
+            focusedScreenAnswered(state.screen);
             return;
         }
         // KWin manda el estado completo en cada cambio (incluido cada cambio
