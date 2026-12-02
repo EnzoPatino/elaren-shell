@@ -32,7 +32,11 @@ Singleton {
     property bool placing: false
     // Sin música, durante el modo acomodar se muestra una animación de demo.
     readonly property bool demo: placing && !Media.playing
-    readonly property bool users: popupActive || desktopActive || lockActive
+    // Reloj "Sol" del escritorio: sus rayos laten con la música.
+    property bool clockActive: false
+    // Vistas previas del selector de estilos de Configuración, con música.
+    property bool previewActive: false
+    readonly property bool users: popupActive || desktopActive || lockActive || clockActive || previewActive
 
     // ── Espectro para cualquier vista ─────────────────────────────────────
     // Barras reales de cava; sin cava, barras sintetizadas a partir del nivel
