@@ -9,6 +9,7 @@ import "modules/dock"
 import "modules/launcher"
 import "modules/power"
 import "modules/settings"
+import "modules/wallpaper"
 import "config"
 import "services"
 
@@ -26,6 +27,17 @@ ShellRoot {
     // sincronizada la pantalla de bloqueo y para que los colores sigan al
     // fondo de pantalla (Configuración → Apariencia).
     readonly property list<QtObject> eagerServices: [GameMode, LockScreen, SessionLock, BarControl, WallpaperColors]
+
+    // Carrusel de fondos (call wallpapers toggle): solo existe abierto. Va en
+    // la pantalla enfocada si el compositor la informa (Hyprland); si no, en
+    // la primera.
+    LazyLoader {
+        active: WallpaperCarousel.shown
+
+        WallpaperCarouselWindow {
+            screen: Quickshell.screens.find(s => s.name === WallpaperCarousel.screenName) ?? Quickshell.screens[0]
+        }
+    }
 
     // Bloqueo de sesión propio (Hyprland; en Plasma bloquea kscreenlocker).
     // Se carga por ruta para que, donde no hace falta, Quickshell no tenga
