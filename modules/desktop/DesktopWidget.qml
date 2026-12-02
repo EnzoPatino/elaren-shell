@@ -6,6 +6,7 @@ import Quickshell.Widgets
 import "../../theme"
 import "../../config"
 import "../../components"
+import "../../services"
 
 // Base de los widgets de escritorio. Vive dentro de la capa común
 // (DesktopWidgets.qml), que le asigna `area`.
@@ -17,6 +18,10 @@ import "../../components"
 //   por eso va fluido. Mientras se mueve, la capa muestra guías e imanes.
 // - Con Config.widgetCards va sobre una tarjeta de vidrio; si no, el
 //   contenido lleva sombra para leerse sobre cualquier fondo.
+// - Tamaño: Config.widgetScale (global) × Config.widget<Key>Scale (propio).
+// - Modo edición (WidgetEditor): clic derecho sobre cualquier widget. Todos
+//   se arrastran aunque estén bloqueados, la esquina inferior derecha cambia
+//   el tamaño y la cruz lo quita del escritorio.
 Item {
     id: root
 
@@ -25,9 +30,20 @@ Item {
     property var area: null
     default property alias content: holder.data
 
-    readonly property bool card: Config.widgetCards
-    readonly property real s: Config.widgetScale
-    readonly property int padding: card ? 22 : 16
+    // Widgets que ya traen su propio marco (la foto) no llevan tarjeta.
+    property bool cardless: false
+    readonly property bool card: Config.widgetCards && !cardless
+    readonly property int padding: card ? 22 : cardless ? 10 : 16
+
+    readonly property bool editing: WidgetEditor.editing
+    readonly property bool movable: editing || !Config.widgetsLocked
+
+    // Tamaño propio; mientras se tira de la esquina se usa `liveScale` y se
+    // guarda al soltar (no se escribe el archivo en cada movimiento).
+    readonly property real ownScale: Config[`widget${key}Scale`] ?? 1
+    property real liveScale: -1
+    readonly property bool resizing: liveScale > 0
+    readonly property real s: Config.widgetScale * (resizing ? liveScale : ownScale)
 
     readonly property real posX: Math.max(0, Math.min(1, Config[`widget${key}X`] ?? 0))
     readonly property real posY: Math.max(0, Math.min(1, Config[`widget${key}Y`] ?? 0))
@@ -44,8 +60,10 @@ Item {
     width: Math.ceil((holder.implicitWidth + padding * 2) * s)
     height: Math.ceil((holder.implicitHeight + padding * 2) * s)
 
-    x: dragging ? dragX : Math.round(posX * freeWidth)
-    y: dragging ? dragY : Math.round(posY * freeHeight)
+    // Mientras se arrastra o se estira, la posición queda en dragX/dragY
+    // (al estirar, la esquina superior izquierda no se mueve).
+    x: dragging || resizing ? dragX : Math.round(posX * freeWidth)
+    y: dragging || resizing ? dragY : Math.round(posY * freeHeight)
     z: dragging ? 10 : 0
 
     opacity: dimmed ? 0.5 : 1
@@ -58,8 +76,8 @@ Item {
         running: true
         onTriggered: root.settled = true
     }
-    Behavior on x { enabled: root.settled && !root.dragging; Anim { duration: Theme.anim.slow; easing.bezierCurve: Theme.anim.expressive } }
-    Behavior on y { enabled: root.settled && !root.dragging; Anim { duration: Theme.anim.slow; easing.bezierCurve: Theme.anim.expressive } }
+    Behavior on x { enabled: root.settled && !root.dragging && !root.resizing; Anim { duration: Theme.anim.slow; easing.bezierCurve: Theme.anim.expressive } }
+    Behavior on y { enabled: root.settled && !root.dragging && !root.resizing; Anim { duration: Theme.anim.slow; easing.bezierCurve: Theme.anim.expressive } }
     Behavior on opacity { Anim {} }
 
     // ── Arrastre ──────────────────────────────────────────────────────────
@@ -73,10 +91,15 @@ Item {
         anchors.fill: parent
         hoverEnabled: true
         preventStealing: true
-        cursorShape: Config.widgetsLocked ? Qt.ArrowCursor : dragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        cursorShape: !root.movable ? Qt.ArrowCursor : dragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor
 
         onPressed: event => {
-            if (Config.widgetsLocked || !root.area) {
+            if (event.button === Qt.RightButton) {
+                WidgetEditor.editing = !WidgetEditor.editing;
+                return;
+            }
+            if (!root.movable || !root.area) {
                 event.accepted = false;
                 return;
             }
@@ -116,7 +139,7 @@ Item {
         transformOrigin: Item.TopLeft
         opacity: 0
 
-        Behavior on scale { Anim { duration: Theme.anim.normal; easing.bezierCurve: Theme.anim.expressiveFast } }
+        Behavior on scale { enabled: !root.resizing; Anim { duration: Theme.anim.normal; easing.bezierCurve: Theme.anim.expressiveFast } }
 
         // Entrada suave
         ParallelAnimation {
@@ -210,9 +233,9 @@ Item {
             anchors.margins: 2
             radius: 26
             color: "transparent"
-            border.width: root.dragging ? 2 : 1.5
-            border.color: Qt.alpha(Theme.primary, root.dragging ? 0.9 : 0.55)
-            opacity: (drag.containsMouse || root.dragging) && !Config.widgetsLocked ? 1 : 0
+            border.width: (root.dragging || root.resizing ? 2 : 1.5) / root.s
+            border.color: Qt.alpha(Theme.primary, root.dragging || root.resizing ? 0.9 : 0.55)
+            opacity: root.editing || ((drag.containsMouse || root.dragging) && root.movable) ? 1 : 0
 
             Behavior on opacity { Anim { duration: Theme.anim.fast } }
 
@@ -251,6 +274,103 @@ Item {
                 shadowBlur: 0.7
                 shadowVerticalOffset: 2
                 autoPaddingEnabled: true
+            }
+        }
+    }
+
+    // ── Controles del modo edición ────────────────────────────────────────
+    // Fuera de `body`: no crecen con el widget.
+    component EditButton: Rectangle {
+        id: button
+
+        property string icon
+        property bool danger: false
+
+        width: 30
+        height: 30
+        radius: 15
+        color: danger ? Theme.error : Theme.primary
+        border.width: 2
+        border.color: Theme.surface
+        opacity: root.editing && !root.dragging ? 1 : 0
+        scale: root.editing ? 1 : 0.6
+        visible: opacity > 0.01
+
+        Behavior on opacity { Anim { duration: Theme.anim.fast } }
+        Behavior on scale { Anim { easing.bezierCurve: Theme.anim.expressiveFast } }
+
+        MaterialIcon {
+            anchors.centerIn: parent
+            text: button.icon
+            font.pixelSize: 16
+            color: button.danger ? Theme.surface : Theme.textOnPrimary
+            animateChange: false
+        }
+    }
+
+    // Quitar del escritorio (se vuelve a agregar desde la barra de edición).
+    EditButton {
+        x: -8
+        y: -8
+        icon: "close"
+        danger: true
+
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: Config[`widget${root.key}Enabled`] = false
+        }
+    }
+
+    // Asa de tamaño: la distancia del puntero a la esquina superior
+    // izquierda, comparada con la del comienzo, da la escala nueva.
+    EditButton {
+        x: root.width - width + 8
+        y: root.height - height + 8
+        icon: "open_in_full"
+
+        MouseArea {
+            id: resizer
+
+            property real startScale: 1
+            property real startDistance: 1
+
+            anchors.fill: parent
+            preventStealing: true
+            cursorShape: Qt.SizeFDiagCursor
+
+            function distance(event): real {
+                const p = mapToItem(root.area, event.x, event.y);
+                return Math.max(1, Math.hypot(p.x - root.x, p.y - root.y));
+            }
+
+            onPressed: event => {
+                if (!root.area) return;
+                root.dragX = root.x;
+                root.dragY = root.y;
+                startScale = root.ownScale;
+                startDistance = distance(event);
+                root.liveScale = startScale;
+                root.area.beginDrag(root);
+            }
+            onPositionChanged: event => {
+                if (!root.resizing) return;
+                const next = startScale * distance(event) / startDistance;
+                root.liveScale = Math.round(Math.max(0.4, Math.min(3, next)) * 100) / 100;
+            }
+            onReleased: finish()
+            onCanceled: finish()
+
+            function finish(): void {
+                if (!root.resizing) return;
+                // La posición se guarda como fracción del espacio libre, que
+                // depende del tamaño. El ancho ya es el final (liveScale):
+                // se guarda todo junto y el widget no salta.
+                Config[`widget${root.key}X`] = root.freeWidth > 0 ? Math.min(1, root.dragX / root.freeWidth) : 0;
+                Config[`widget${root.key}Y`] = root.freeHeight > 0 ? Math.min(1, root.dragY / root.freeHeight) : 0;
+                Config[`widget${root.key}Scale`] = root.liveScale;
+                root.liveScale = -1;
+                root.area.endDrag(root);
             }
         }
     }

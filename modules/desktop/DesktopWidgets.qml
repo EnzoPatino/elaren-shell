@@ -14,11 +14,29 @@ import "../../services"
 // reubicar superficies) y va fluido. Mientras se arrastra uno, la capa
 // muestra una grilla tenue y guías de alineación con imán (bordes y centro
 // de la pantalla, y bordes/centros de los otros widgets).
+//
+// Modo edición (WidgetEditor, clic derecho sobre un widget): la capa entera
+// toma el ratón, aparece una barra flotante para agregar widgets y salir, y
+// cada widget muestra su asa de tamaño y el botón para quitarlo. Esc o un
+// clic en el vacío terminan.
 PanelWindow {
     id: root
 
     readonly property bool anyEnabled: Config.widgetClockEnabled || Config.widgetGreetingEnabled
         || (Config.widgetMediaEnabled && Media.available) || Config.widgetSystemEnabled || Config.widgetWeatherEnabled
+        || Config.widgetPhotoEnabled
+    readonly property bool editing: WidgetEditor.editing
+    onEditingChanged: if (editing) canvas.forceActiveFocus()
+
+    // Lo que se puede agregar desde la barra de edición.
+    readonly property list<var> catalog: [
+        { key: "Clock", name: "Reloj", icon: "schedule" },
+        { key: "Greeting", name: "Saludo", icon: "waving_hand" },
+        { key: "Media", name: "Música", icon: "album" },
+        { key: "Photo", name: "Foto", icon: "photo" },
+        { key: "System", name: "Sistema", icon: "monitor_heart" },
+        { key: "Weather", name: "Clima", icon: "partly_cloudy_day" }
+    ]
 
     anchors {
         top: true
@@ -27,26 +45,29 @@ PanelWindow {
         right: true
     }
     color: "transparent"
-    visible: anyEnabled
+    visible: anyEnabled || editing
     // Respeta la zona de la barra sin reservar espacio propio.
     exclusionMode: ExclusionMode.Normal
     exclusiveZone: 0
-    WlrLayershell.layer: WlrLayer.Bottom
+    // En edición sube por encima de las ventanas: si no, quedaba tapada.
+    WlrLayershell.layer: editing ? WlrLayer.Top : WlrLayer.Bottom
     WlrLayershell.namespace: "elaren-widgets"
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    // En edición toma el teclado para que Esc termine.
+    WlrLayershell.keyboardFocus: editing ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
     // Solo los widgets reciben el ratón: sin máscara, la capa (a pantalla
     // completa) se tragaba todos los clics del escritorio de Plasma (menú
     // contextual, iconos, arrastrar archivos…). Mientras se arrastra uno, la
     // capa entera captura el ratón para que no se "escape" al moverlo rápido.
     mask: Region {
-        item: canvas.activeWidget ? canvas : null
+        item: canvas.activeWidget || root.editing ? canvas : null
 
         Region { item: clock.item as Item }
         Region { item: greeting.item as Item }
         Region { item: media.item as Item }
         Region { item: system.item as Item }
         Region { item: weather.item as Item }
+        Region { item: photo.item as Item }
     }
 
     Item {
@@ -63,7 +84,7 @@ PanelWindow {
         readonly property int threshold: 12
         readonly property int grid: 8
 
-        readonly property list<Item> widgets: [clock.item, greeting.item, media.item, system.item, weather.item]
+        readonly property list<Item> widgets: [clock.item, greeting.item, media.item, system.item, weather.item, photo.item]
             .filter(w => w !== null && w !== undefined)
 
         function beginDrag(widget: Item): void {
@@ -115,12 +136,23 @@ PanelWindow {
             return { x: Math.max(0, Math.min(maxX, x)), y: Math.max(0, Math.min(maxY, y)) };
         }
 
+        focus: root.editing
+        Keys.onEscapePressed: WidgetEditor.done()
+
+        // En edición, un clic fuera de los widgets termina.
+        MouseArea {
+            anchors.fill: parent
+            enabled: root.editing
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onClicked: WidgetEditor.done()
+        }
+
         // ── Grilla tenue mientras se arrastra ─────────────────────────────
         Canvas {
             id: dots
 
             anchors.fill: parent
-            opacity: canvas.activeWidget ? 0.5 : 0
+            opacity: canvas.activeWidget ? 0.5 : root.editing ? 0.25 : 0
             visible: opacity > 0.01
 
             Behavior on opacity { Anim { duration: Theme.anim.normal } }
@@ -207,6 +239,128 @@ PanelWindow {
             z: (item as DesktopWidget)?.dragging ? 10 : 0
             active: Config.widgetWeatherEnabled
             sourceComponent: WeatherWidget { area: canvas }
+        }
+
+        Loader {
+            id: photo
+            z: (item as DesktopWidget)?.dragging ? 10 : 0
+            active: Config.widgetPhotoEnabled
+            sourceComponent: PhotoWidget { area: canvas }
+        }
+
+        // ── Barra de edición ──────────────────────────────────────────────
+        Rectangle {
+            id: toolbar
+
+            readonly property var missing: root.catalog.filter(w => !Config[`widget${w.key}Enabled`])
+
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: root.editing ? canvas.margin : -height - canvas.margin
+            z: 20
+            width: toolbarRow.implicitWidth + 16
+            height: 52
+            radius: height / 2
+            color: Qt.alpha(Theme.surface, 0.92)
+            border.width: 1
+            border.color: Qt.alpha("white", 0.08)
+            opacity: root.editing ? 1 : 0
+            visible: opacity > 0.01
+
+            Behavior on y { Anim { duration: Theme.anim.slow; easing.bezierCurve: Theme.anim.expressive } }
+            Behavior on opacity { Anim {} }
+            Behavior on width { Anim { easing.bezierCurve: Theme.anim.expressive } }
+
+            // Que los clics en la barra no la cierren.
+            MouseArea { anchors.fill: parent }
+
+            Row {
+                id: toolbarRow
+
+                anchors.centerIn: parent
+                spacing: 8
+
+                MaterialIcon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    leftPadding: 8
+                    text: "edit"
+                    color: Theme.primary
+                    animateChange: false
+                }
+
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    rightPadding: 6
+
+                    StyledText {
+                        text: "Editando el escritorio"
+                        font.weight: Font.Bold
+                    }
+                    StyledText {
+                        text: "Arrastrá para mover · tirá de la esquina para el tamaño"
+                        color: Theme.textMuted
+                        font.pixelSize: 10
+                    }
+                }
+
+                // Uno por cada widget apagado
+                Repeater {
+                    model: toolbar.missing
+
+                    ToolbarButton {
+                        required property var modelData
+                        icon: "add"
+                        label: modelData.name
+                        onClicked: Config[`widget${modelData.key}Enabled`] = true
+                    }
+                }
+
+                ToolbarButton {
+                    icon: "check"
+                    label: "Listo"
+                    filled: true
+                    onClicked: WidgetEditor.done()
+                }
+            }
+        }
+    }
+
+    component ToolbarButton: Rectangle {
+        id: button
+
+        property string icon
+        property string label
+        property bool filled: false
+        signal clicked()
+
+        anchors.verticalCenter: parent?.verticalCenter
+        width: buttonRow.implicitWidth + 24
+        height: 36
+        radius: 18
+        color: filled ? Theme.primary : Qt.alpha(Theme.primary, 0.14)
+
+        Row {
+            id: buttonRow
+            anchors.centerIn: parent
+            spacing: 4
+
+            MaterialIcon {
+                anchors.verticalCenter: parent.verticalCenter
+                text: button.icon
+                font.pixelSize: 16
+                color: button.filled ? Theme.textOnPrimary : Theme.primary
+                animateChange: false
+            }
+            StyledText {
+                anchors.verticalCenter: parent.verticalCenter
+                text: button.label
+                font.weight: Font.Bold
+                color: button.filled ? Theme.textOnPrimary : Theme.primary
+            }
+        }
+
+        StateLayer {
+            radius: 18
+            onClicked: button.clicked()
         }
     }
 }

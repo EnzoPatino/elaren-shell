@@ -56,7 +56,7 @@ Singleton {
     property alias widgetScale: store.widgetScale
     // Tarjeta de vidrio detrás de cada widget (si no, solo texto con sombra)
     property alias widgetCards: store.widgetCards
-    // "digital" | "analog" | "words"
+    // "digital" | "analog" | "words" | "sun"
     property alias widgetClockStyle: store.widgetClockStyle
     property alias widgetClockSeconds: store.widgetClockSeconds
     // Ciudad para el clima (Open-Meteo). Vacío = sin clima.
@@ -79,6 +79,23 @@ Singleton {
     property alias widgetWeatherEnabled: store.widgetWeatherEnabled
     property alias widgetWeatherX: store.widgetWeatherX
     property alias widgetWeatherY: store.widgetWeatherY
+    // Marco de fotos: una imagen o una carpeta (rota al azar cada
+    // `widgetPhotoInterval` minutos; 0 = queda fija).
+    // Estilo: "rounded" | "circle" | "sun" | "polaroid"
+    property alias widgetPhotoEnabled: store.widgetPhotoEnabled
+    property alias widgetPhotoX: store.widgetPhotoX
+    property alias widgetPhotoY: store.widgetPhotoY
+    property alias widgetPhotoPath: store.widgetPhotoPath
+    property alias widgetPhotoStyle: store.widgetPhotoStyle
+    property alias widgetPhotoInterval: store.widgetPhotoInterval
+    // Tamaño propio de cada widget (se multiplica por `widgetScale`). Se
+    // cambia tirando de la esquina en el modo edición del escritorio.
+    property alias widgetClockScale: store.widgetClockScale
+    property alias widgetGreetingScale: store.widgetGreetingScale
+    property alias widgetMediaScale: store.widgetMediaScale
+    property alias widgetSystemScale: store.widgetSystemScale
+    property alias widgetWeatherScale: store.widgetWeatherScale
+    property alias widgetPhotoScale: store.widgetPhotoScale
 
     // ── Barra superior ────────────────────────────────────────────────────
     // Borde de la pantalla: "top" | "bottom" | "left" | "right".
@@ -230,6 +247,18 @@ Singleton {
         widgetWeatherEnabled: false,
         widgetWeatherX: 0.97,
         widgetWeatherY: 0.05,
+        widgetPhotoEnabled: false,
+        widgetPhotoX: 0.5,
+        widgetPhotoY: 0.3,
+        widgetPhotoPath: "",
+        widgetPhotoStyle: "rounded",
+        widgetPhotoInterval: 0,
+        widgetClockScale: 1.0,
+        widgetGreetingScale: 1.0,
+        widgetMediaScale: 1.0,
+        widgetSystemScale: 1.0,
+        widgetWeatherScale: 1.0,
+        widgetPhotoScale: 1.0,
         weatherCity: "",
         dockEnabled: true,
         dockAutoHide: true,
@@ -335,6 +364,18 @@ Singleton {
             property bool widgetWeatherEnabled: false
             property real widgetWeatherX: 0.97
             property real widgetWeatherY: 0.05
+            property bool widgetPhotoEnabled: false
+            property real widgetPhotoX: 0.5
+            property real widgetPhotoY: 0.3
+            property string widgetPhotoPath: ""
+            property string widgetPhotoStyle: "rounded"
+            property int widgetPhotoInterval: 0
+            property real widgetClockScale: 1.0
+            property real widgetGreetingScale: 1.0
+            property real widgetMediaScale: 1.0
+            property real widgetSystemScale: 1.0
+            property real widgetWeatherScale: 1.0
+            property real widgetPhotoScale: 1.0
 
             property bool dockEnabled: true
             property bool dockAutoHide: true
