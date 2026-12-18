@@ -24,7 +24,9 @@ Singleton {
 
     property list<string> photos: []
     property string current: ""
-    readonly property string source: current ? "file://" + encodeURI(current) : ""
+    readonly property string source: current
+        ? "file://" + encodeURI(current).replace(/#/g, "%23").replace(/\?/g, "%3F")
+        : ""
 
     // Diálogo para elegir: kdialog (Plasma) o zenity (lo habitual en
     // Hyprland). Los dos son opcionales: sin ninguno, la ruta se escribe a mano.

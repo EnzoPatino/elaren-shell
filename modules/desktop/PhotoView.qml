@@ -42,15 +42,16 @@ Item {
             photoB.source = "";
             return;
         }
-        if (front.source.toString() === source && front.status === Image.Ready) return;
+        if (front.requestedSource === source && front.status === Image.Ready) return;
         const back = front === photoA ? photoB : photoA;
-        if (back.source.toString() === source && back.status === Image.Ready) {
+        if (back.requestedSource === source && back.status === Image.Ready) {
             front = back;
             return;
         }
         // Se vacía antes: si había quedado en error con esta misma ruta, no
         // volvería a intentarlo.
         back.source = "";
+        back.requestedSource = source;
         back.source = source;
     }
     onSourceChanged: present()
@@ -58,6 +59,8 @@ Item {
 
     component Photo: Image {
         id: photo
+
+        property string requestedSource: ""
 
         anchors.fill: parent
         fillMode: Image.PreserveAspectCrop
@@ -67,7 +70,7 @@ Item {
 
         Behavior on opacity { Anim { duration: Theme.anim.extraSlow } }
 
-        onStatusChanged: if (status === Image.Ready && source.toString() === root.source) root.front = photo
+        onStatusChanged: if (status === Image.Ready && requestedSource === root.source) root.front = photo
     }
 
     // Marco blanco de la instantánea
