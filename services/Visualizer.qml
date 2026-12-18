@@ -53,13 +53,15 @@ Singleton {
     // Un estilo que ya no existe (barras, bloques, línea) pasa a la onda.
     readonly property string style: styles.includes(Config.visualizerStyle) ? Config.visualizerStyle : "wave"
 
+    function cycleStyle(): void {
+        Config.visualizerStyle = styles[(styles.indexOf(style) + 1) % styles.length];
+    }
+
     IpcHandler {
         target: "visualizer"
 
         // Se guarda en la configuración (persiste).
-        function cycle(): void {
-            Config.visualizerStyle = root.styles[(root.styles.indexOf(root.style) + 1) % root.styles.length];
-        }
+        function cycle(): void { root.cycleStyle(); }
         function setStyle(style: string): void {
             if (root.styles.includes(style)) Config.visualizerStyle = style;
         }

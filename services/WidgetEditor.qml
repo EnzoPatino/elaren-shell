@@ -18,12 +18,13 @@ Singleton {
 
     function edit(): void { editing = true; }
     function done(): void { editing = false; }
+    function toggle(): void { editing = !editing; }
 
     IpcHandler {
         target: "widgets"
 
         function edit(): void { root.edit(); }
         function done(): void { root.done(); }
-        function toggle(): void { root.editing = !root.editing; }
+        function toggle(): void { root.toggle(); }
     }
 }

@@ -16,6 +16,7 @@ import "../desktop"
 PanelWindow {
     id: root
 
+    property var shortcutService
     property real progress: 0
 
     anchors {
@@ -41,12 +42,13 @@ PanelWindow {
     // Ordenadas por grupo: la barra lateral rotula cada grupo nuevo.
     readonly property list<var> pages: [
         { id: "appearance", group: "Personalización", name: "Apariencia", icon: "palette", description: "Color de acento y animaciones" },
-        { id: "wallpaper", group: "Personalización", name: "Fondo", icon: "wallpaper", description: "Carrusel, quién dibuja el fondo y su movimiento" },
+        { id: "wallpaper", group: "Personalización", name: "Fondo", icon: "wallpaper", description: "Gestor de wallpapers, quién dibuja el fondo y su movimiento" },
         { id: "bar", group: "Escritorio", name: "Barra superior", icon: "toolbar", description: "Ubicación, módulos, avatar e isla central" },
         { id: "dock", group: "Escritorio", name: "Dock", icon: "space_dashboard", description: "Comportamiento y tamaño de los iconos" },
         { id: "widgets", group: "Escritorio", name: "Widgets", icon: "widgets", description: "Reloj, saludo, música, foto, visualizador, sistema y clima" },
         { id: "lockscreen", group: "Sistema", name: "Bloqueo", icon: "lock", description: "Pantalla de bloqueo de Elaren" },
         { id: "gaming", group: "Sistema", name: "Modo gaming", icon: "sports_esports", description: "Qué se apaga mientras jugás y cuándo se activa" },
+        { id: "shortcuts", group: "Sistema", name: "Atajos", icon: "keyboard", description: "Combinaciones para las acciones de Elaren" },
         { id: "about", group: "Sistema", name: "Acerca de", icon: "info", description: "Archivo de configuración y restablecer" }
     ]
     // Estilos que muestra el selector (StylePicker). `description` va al pie.
@@ -469,6 +471,7 @@ PanelWindow {
                         case "dock": return dockPage;
                         case "wallpaper": return wallpaperPage;
                         case "gaming": return gamingPage;
+                        case "shortcuts": return shortcutsPage;
                         case "lockscreen": return lockscreenPage;
                         case "about": return aboutPage;
                         default: return appearancePage;
@@ -1415,7 +1418,7 @@ PanelWindow {
 
                 RowBase {
                     icon: "view_carousel"
-                    title: "Carrusel de fondos"
+                    title: "Gestor de wallpapers"
                     description: "Recorré tus carpetas con vista previa. Para un atajo (p. ej. Super+W): call wallpapers toggle"
 
                     ActionButton {
@@ -1530,6 +1533,187 @@ PanelWindow {
             }
 
             ResetButton { section: "gameMode" }
+        }
+    }
+
+    // ── Atajos globales ──────────────────────────────────────────────────
+    Component {
+        id: shortcutsPage
+
+        Column {
+            id: shortcutPageContent
+            spacing: 20
+            property string query: ""
+            readonly property list<var> visibleGroups: {
+                const q = query.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+                return root.shortcutService.catalogGroups.map(group => {
+                    const groupName = group.title.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+                    const actions = group.actions.filter(action => {
+                        const title = action.title.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+                        return !q || groupName.includes(q) || title.includes(q);
+                    });
+                    return { id: group.id, title: group.title, icon: group.icon, actions };
+                }).filter(group => group.actions.length > 0);
+            }
+
+            SettingsCard {
+                title: "Atajos de Elaren"
+                icon: "keyboard"
+
+                RowBase {
+                    visible: !Compositor.hyprland
+                    icon: "keyboard_alt"
+                    title: "Configurar combinaciones"
+                    description: "Se abre el configurador de Wayland. Ahí elegís las teclas y el entorno de escritorio las guarda para Elaren."
+
+                    ActionButton {
+                        label: "Configurar"
+                        onClicked: root.shortcutService.configure()
+                    }
+                }
+                RowBase {
+                    visible: Compositor.hyprland
+                    icon: "keyboard_alt"
+                    title: "Atajos de Hyprland"
+                    description: root.shortcutService.hyprlandMessage || "Elegí Asignar junto a una acción. Elaren guarda la combinación y la registra en Hyprland."
+                }
+                RowBase {
+                    visible: !Compositor.hyprland
+                    icon: root.shortcutService.message ? "error" : root.shortcutService.running ? "info" : "sync"
+                    title: root.shortcutService.message ? "Estado del portal"
+                        : root.shortcutService.running ? "Acciones disponibles" : "Conectando con Wayland…"
+                    description: root.shortcutService.message || (root.shortcutService.running
+                        ? "Capturas, paneles, escritorio, multimedia y sesión."
+                        : "El portal todavía no confirmó el registro de Elaren.")
+                }
+            }
+
+            TextFieldRow {
+                icon: "search"
+                title: "Buscar una acción"
+                description: "Escribí y confirmá con Enter o al salir del campo. Dejalo vacío para ver todas."
+                text: shortcutPageContent.query
+                placeholder: "Captura, volumen, widgets…"
+                onCommitted: value => shortcutPageContent.query = value.trim()
+            }
+
+            SettingsCard {
+                title: "Acciones disponibles"
+                icon: "keyboard_command_key"
+
+                Column {
+                    width: parent.width
+                    spacing: 10
+
+                    Repeater {
+                        model: shortcutPageContent.visibleGroups
+
+                        delegate: SettingsCard {
+                            required property var modelData
+                            property bool expanded: modelData.id === "capture" || shortcutPageContent.query !== ""
+
+                            title: modelData.title
+                            icon: modelData.icon
+
+                            Item {
+                                width: parent.width
+                                height: groupToggle.implicitHeight
+
+                                RowBase {
+                                    id: groupToggle
+                                    width: parent.width
+                                    icon: expanded ? "expand_less" : "expand_more"
+                                    title: `${modelData.actions.length} acciones`
+                                    description: expanded ? "Ocultar acciones" : "Ver combinaciones asignadas"
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: expanded = !expanded
+                                }
+                            }
+
+                            Column {
+                                width: parent.width - 8
+                                x: 4
+                                visible: expanded
+
+                                Repeater {
+                                    model: modelData.actions
+
+                                    delegate: RowBase {
+                                        id: shortcutActionRow
+                                        required property var modelData
+                                        focus: Compositor.hyprland
+                                            && root.shortcutService.capturingId === modelData.id
+                                        Keys.onPressed: event => {
+                                            if (!Compositor.hyprland || !root.shortcutService.capturingId) return;
+                                            event.accepted = true;
+                                            root.shortcutService.captureKey(event.key, event.modifiers);
+                                        }
+
+                                        icon: modelData.icon
+                                        title: modelData.title
+                                        description: {
+                                            if (Compositor.hyprland) {
+                                                return root.shortcutService.capturingId === modelData.id
+                                                    ? "Presioná la combinación. Esc cancela."
+                                                    : root.shortcutService.bindingFor(modelData.id) || "Sin asignar";
+                                            }
+                                            const shortcut = root.shortcutService.shortcuts.find(s => s[0] === modelData.id);
+                                            return shortcut?.[1]?.trigger_description || "Sin asignar";
+                                        }
+
+                                        Row {
+                                            width: implicitWidth
+                                            height: implicitHeight
+                                            spacing: 8
+
+                                            ActionButton {
+                                                visible: Compositor.hyprland
+                                                label: root.shortcutService.capturingId === shortcutActionRow.modelData.id
+                                                    ? "Escuchando…"
+                                                    : root.shortcutService.bindingFor(shortcutActionRow.modelData.id) ? "Cambiar" : "Asignar"
+                                                onClicked: {
+                                                    root.shortcutService.beginCapture(shortcutActionRow.modelData.id);
+                                                    shortcutActionRow.forceActiveFocus();
+                                                }
+                                            }
+                                            ActionButton {
+                                                visible: Compositor.hyprland
+                                                    && root.shortcutService.bindingFor(shortcutActionRow.modelData.id) !== ""
+                                                label: "Quitar"
+                                                onClicked: root.shortcutService.remove(shortcutActionRow.modelData.id)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                StyledText {
+                    visible: shortcutPageContent.visibleGroups.length === 0
+                    width: parent.width - 24
+                    x: 12
+                    text: "No encontré acciones con ese nombre."
+                    color: Theme.textMuted
+                    wrapMode: Text.WordWrap
+                }
+            }
+
+            StyledText {
+                width: parent.width - 32
+                x: 16
+                text: Compositor.hyprland
+                    ? "En Hyprland, Elaren registra y guarda sus combinaciones con el IPC de Hyprland; no escribe en hyprland.conf."
+                    : "En Plasma, las combinaciones se asignan desde el portal de Wayland. Elaren no modifica archivos del compositor."
+                color: Theme.textMuted
+                font.pixelSize: Theme.font.small
+                wrapMode: Text.WordWrap
+            }
         }
     }
 

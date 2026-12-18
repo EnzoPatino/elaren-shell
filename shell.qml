@@ -15,11 +15,16 @@ import "services"
 
 // Elaren — punto de entrada. Fondo, barra y dock en cada pantalla.
 ShellRoot {
+    // Instancia concreta para que el proceso del portal viva junto con Elaren.
+    GlobalShortcuts { id: globalShortcuts }
+
     // Un único lanzador; el compositor lo abre en la pantalla enfocada.
     LauncherWindow {}
 
     // Panel de Configuración (engranaje del lanzador o clic derecho en "Apps")
-    SettingsWindow {}
+    SettingsWindow {
+        shortcutService: globalShortcuts
+    }
 
     // Servicios con IPC propio que ningún módulo visible instancia de
     // entrada: se crean acá para que `qs ipc call gamemode …` y

@@ -1,0 +1,379 @@
+#!/usr/bin/env python3
+"""Puente de Elaren con el portal Wayland de atajos globales.
+
+Lee órdenes JSON por stdin y publica eventos JSON por stdout. El compositor
+guarda las combinaciones; Elaren conserva las acciones que esas teclas llaman.
+"""
+
+import json
+import os
+import signal
+import subprocess
+import sys
+import uuid
+
+import gi
+
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib  # noqa: E402
+
+PORTAL = "org.freedesktop.portal.Desktop"
+PATH = "/org/freedesktop/portal/desktop"
+IFACE = "org.freedesktop.portal.GlobalShortcuts"
+REGISTRY = "org.freedesktop.host.portal.Registry"
+REQUEST = "org.freedesktop.portal.Request"
+APP_ID = "elaren"
+SHORTCUTS = []
+
+bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+session = ""
+bind_attempted = False
+context = GLib.MainContext.default()
+
+
+def emit(**data):
+    print(json.dumps(data, ensure_ascii=False), flush=True)
+
+
+def set_actions(actions):
+    global SHORTCUTS
+    if not isinstance(actions, list):
+        raise ValueError("La lista de acciones de Elaren no es válida")
+
+    normalized = []
+    seen = set()
+    for action in actions:
+        if not isinstance(action, list) or len(action) != 3:
+            raise ValueError("Una acción de atajo tiene datos incompletos")
+        shortcut_id, description, trigger = action
+        if not all(isinstance(value, str) for value in action) or not shortcut_id or not description:
+            raise ValueError("Una acción de atajo tiene texto inválido")
+        if shortcut_id in seen:
+            raise ValueError(f"El identificador de atajo está repetido: {shortcut_id}")
+        seen.add(shortcut_id)
+        normalized.append((shortcut_id, description, trigger))
+    if not normalized:
+        raise ValueError("Elaren no envió acciones para registrar")
+    SHORTCUTS = normalized
+
+
+def trigger_parts(trigger):
+    parts = [part.strip().upper() for part in trigger.split("+") if part.strip()]
+    if len(parts) < 2:
+        raise ValueError("La combinación necesita una tecla y al menos un modificador")
+    modifiers = parts[:-1]
+    key = parts[-1]
+    if any(modifier not in {"SUPER", "CTRL", "ALT", "SHIFT"} for modifier in modifiers):
+        raise ValueError("Modificador no compatible con Hyprland")
+    if len(set(modifiers)) != len(modifiers):
+        raise ValueError("La combinación repite un modificador")
+    if not key.replace("_", "").isalnum():
+        raise ValueError("Tecla no compatible con Hyprland")
+    return modifiers, key
+
+
+def apply_hyprland_bindings(bindings):
+    if not isinstance(bindings, list):
+        raise ValueError("La lista de atajos de Hyprland no es válida")
+
+    desired = []
+    used = set()
+    known_ids = {shortcut_id for shortcut_id, _description, _trigger in SHORTCUTS}
+    for binding in bindings:
+        if not isinstance(binding, list) or len(binding) != 2:
+            raise ValueError("Un atajo de Hyprland tiene datos incompletos")
+        shortcut_id, trigger = binding
+        if not isinstance(shortcut_id, str) or not isinstance(trigger, str):
+            raise ValueError("Un atajo de Hyprland tiene datos inválidos")
+        if shortcut_id not in known_ids:
+            raise ValueError(f"La acción de Elaren no está registrada: {shortcut_id}")
+        modifiers, key = trigger_parts(trigger)
+        chord = (tuple(sorted(modifiers)), key)
+        if chord in used:
+            raise ValueError(f"La combinación {trigger} está asignada más de una vez")
+        used.add(chord)
+        desired.append((shortcut_id, modifiers, key, chord))
+
+    result = subprocess.run(
+        ["hyprctl", "binds", "-j"], capture_output=True, text=True, timeout=5, check=True
+    )
+    try:
+        current = json.loads(result.stdout)
+    except json.JSONDecodeError as error:
+        plain = subprocess.run(
+            ["hyprctl", "binds"], capture_output=True, text=True, timeout=5, check=True
+        )
+        current = []
+        for line in plain.stdout.splitlines():
+            fields = {}
+            for field in line.split(", "):
+                name, separator, value = field.partition(": ")
+                if separator:
+                    fields[name.strip()] = value.strip()
+            if all(name in fields for name in ("modmask", "key", "dispatcher", "arg")):
+                try:
+                    fields["modmask"] = int(fields["modmask"])
+                except ValueError:
+                    continue
+                current.append(fields)
+        if plain.stdout.strip() and not current:
+            raise RuntimeError("Hyprland devolvió una lista de atajos que no pude leer") from error
+    if not isinstance(current, list):
+        raise RuntimeError("Hyprland devolvió una lista de atajos inesperada")
+
+    modifier_masks = {"SHIFT": 1, "CTRL": 4, "ALT": 8, "SUPER": 64}
+
+    def same_chord(bind, modifiers, key):
+        try:
+            mask = int(bind.get("modmask", -1))
+        except (TypeError, ValueError):
+            return False
+        expected_mask = sum(modifier_masks[modifier] for modifier in modifiers)
+        return mask == expected_mask and str(bind.get("key", "")).upper() == key
+
+    managed = [
+        bind for bind in current
+        if bind.get("dispatcher") == "global" and str(bind.get("arg", "")).startswith("elaren:")
+    ]
+    errors = []
+
+    # Retirar solo combinaciones que Hyprland identifica como atajos de Elaren.
+    for bind in managed:
+        modifiers = [name for name, mask in modifier_masks.items() if int(bind.get("modmask", 0)) & mask]
+        key = str(bind.get("key", "")).upper()
+        if not key:
+            continue
+        external = [other for other in current if other not in managed and same_chord(other, modifiers, key)]
+        if external:
+            errors.append(f"No pude liberar { '+'.join([*modifiers, key]) }: ya lo usa otro atajo.")
+            continue
+        unbind = subprocess.run(
+            ["hyprctl", "keyword", "unbind", f"{' '.join(modifiers)}, {key}"],
+            capture_output=True, text=True, timeout=5,
+        )
+        if unbind.returncode != 0:
+            errors.append(f"Hyprland no pudo liberar { '+'.join([*modifiers, key]) }.")
+
+    for shortcut_id, modifiers, key, _chord in desired:
+        conflict = next((bind for bind in current if same_chord(bind, modifiers, key)
+                         and bind not in managed), None)
+        if conflict:
+            errors.append(f"No asigné { '+'.join([*modifiers, key]) }: ya lo usa otro atajo.")
+            continue
+        command = subprocess.run(
+            ["hyprctl", "keyword", "bind", f"{' '.join(modifiers)}, {key}, global, elaren:{shortcut_id}"],
+            capture_output=True, text=True, timeout=5,
+        )
+        if command.returncode != 0:
+            errors.append(f"Hyprland no aceptó { '+'.join([*modifiers, key]) }.")
+
+    return " ".join(errors) if errors else "Atajos de Hyprland actualizados."
+
+
+def portal_call(method, signature, args):
+    return bus.call_sync(
+        PORTAL, PATH, IFACE, method,
+        GLib.Variant(f"({signature})", args), None,
+        Gio.DBusCallFlags.NONE, 5000, None,
+    ).unpack()
+
+
+def request_call(method, signature, args):
+    # La respuesta puede llegar apenas termina la llamada D-Bus. Suscribirse
+    # después de recibir el request_handle deja una ventana donde se pierde.
+    responses = {}
+
+    def received(_connection, _sender, path, _interface, _signal, params):
+        code, values = params.unpack()
+        responses[path] = {"code": code, "values": values}
+
+    sub = bus.signal_subscribe(
+        None, REQUEST, "Response", None, None,
+        Gio.DBusSignalFlags.NONE, received,
+    )
+    try:
+        (request_path,) = portal_call(method, signature, args)
+        deadline = GLib.get_monotonic_time() + 120 * 1_000_000
+        while request_path not in responses and GLib.get_monotonic_time() < deadline:
+            context.iteration(True)
+        if request_path not in responses:
+            raise TimeoutError("El portal no respondió a tiempo")
+        response = responses[request_path]
+        if response["code"] != 0:
+            raise RuntimeError("La configuración de atajos se canceló")
+        return response["values"]
+    finally:
+        bus.signal_unsubscribe(sub)
+
+
+def create_session():
+    token = uuid.uuid4().hex
+    values = request_call("CreateSession", "a{sv}", ({
+        "handle_token": GLib.Variant("s", "elaren_" + token[:12]),
+        "session_handle_token": GLib.Variant("s", "elaren_" + token[12:24]),
+    },))
+    return values["session_handle"]
+
+
+def register_host_app():
+    try:
+        bus.call_sync(
+            PORTAL, PATH, REGISTRY, "Register",
+            GLib.Variant("(sa{sv})", (APP_ID, {})), None,
+            Gio.DBusCallFlags.NONE, 5000, None,
+        )
+    except GLib.Error as error:
+        # Portales anteriores a xdg-desktop-portal 1.20 no tienen Registry y
+        # todavía pueden inferir la identidad desde la unidad de systemd.
+        message = str(error)
+        if "UnknownMethod" in message or "UnknownInterface" in message:
+            return
+        raise
+
+
+def list_shortcuts():
+    token = "list_" + uuid.uuid4().hex[:12]
+    values = request_call("ListShortcuts", "oa{sv}", (session, {
+        "handle_token": GLib.Variant("s", token),
+    }))
+    return values.get("shortcuts", [])
+
+
+def bind_shortcuts():
+    global bind_attempted
+    bind_attempted = True
+    definitions = []
+    for shortcut_id, description, trigger in SHORTCUTS:
+        properties = {"description": GLib.Variant("s", description)}
+        if trigger:
+            properties["preferred_trigger"] = GLib.Variant("s", trigger)
+        definitions.append((shortcut_id, properties))
+    token = "bind_" + uuid.uuid4().hex[:12]
+    values = request_call("BindShortcuts", "oa(sa{sv})sa{sv}", (
+        session, definitions, "", {"handle_token": GLib.Variant("s", token)},
+    ))
+    return values.get("shortcuts", [])
+
+
+def configure():
+    version = bus.call_sync(
+        PORTAL, PATH, "org.freedesktop.DBus.Properties", "Get",
+        GLib.Variant("(ss)", (IFACE, "version")), None,
+        Gio.DBusCallFlags.NONE, 3000, None,
+    ).unpack()[0]
+    if version < 2:
+        # BindShortcuts existe en v1 y permite asignar las teclas iniciales.
+        if not list_shortcuts():
+            return bind_shortcuts()
+        raise RuntimeError("El portal instalado no permite volver a editar atajos")
+    portal_call("ConfigureShortcuts", "osa{sv}", (session, "", {}))
+    emit(type="status", message="Se abrió el configurador de atajos")
+
+
+def on_signal(_connection, _sender, _path, _interface, signal_name, params):
+    session_path, shortcut_id, *_rest = params.unpack()
+    if session_path == session and signal_name == "Activated":
+        emit(type="activated", id=shortcut_id)
+
+
+def on_shortcuts_changed(_connection, _sender, _path, _interface, _signal, params):
+    session_path, shortcuts = params.unpack()
+    if session_path == session:
+        emit(type="changed", shortcuts=shortcuts)
+
+
+def main():
+    global session, bind_attempted
+    register_host_app()
+    session = create_session()
+    bus.signal_subscribe(
+        PORTAL, IFACE, "Activated", PATH, None,
+        Gio.DBusSignalFlags.NONE, on_signal,
+    )
+    bus.signal_subscribe(
+        PORTAL, IFACE, "ShortcutsChanged", PATH, None,
+        Gio.DBusSignalFlags.NONE, on_shortcuts_changed,
+    )
+    emit(type="ready", shortcuts=list_shortcuts())
+
+    loop = GLib.MainLoop()
+    signal.signal(signal.SIGTERM, lambda *_args: loop.quit())
+    signal.signal(signal.SIGINT, lambda *_args: loop.quit())
+
+    def read_command(_source, condition):
+        global bind_attempted, session
+        if condition & GLib.IO_HUP:
+            loop.quit()
+            return False
+        try:
+            line = sys.stdin.readline()
+            if not line:
+                loop.quit()
+                return False
+            command = json.loads(line)
+            if command.get("cmd") == "apply-hyprland":
+                emit(type="hyprland-status", message=apply_hyprland_bindings(command.get("bindings")))
+            elif command.get("cmd") == "configure":
+                set_actions(command.get("actions"))
+                if command.get("registerOnly"):
+                    registered = list_shortcuts()
+                    registered_ids = {shortcut[0] for shortcut in registered}
+                    expected_ids = {shortcut[0] for shortcut in SHORTCUTS}
+                    if registered and expected_ids.issubset(registered_ids):
+                        emit(type="ready", shortcuts=registered)
+                    else:
+                        if bind_attempted:
+                            bus.call_sync(
+                                PORTAL, session, "org.freedesktop.portal.Session", "Close",
+                                None, None, Gio.DBusCallFlags.NONE, 1000, None,
+                            )
+                            session = create_session()
+                            bind_attempted = False
+                        emit(type="ready", shortcuts=bind_shortcuts())
+                    return True
+                registered = list_shortcuts()
+                registered_ids = {shortcut[0] for shortcut in registered}
+                expected_ids = {shortcut[0] for shortcut in SHORTCUTS}
+                if not registered or not expected_ids.issubset(registered_ids):
+                    if bind_attempted:
+                        bus.call_sync(
+                            PORTAL, session, "org.freedesktop.portal.Session", "Close",
+                            None, None, Gio.DBusCallFlags.NONE, 1000, None,
+                        )
+                        session = create_session()
+                        bind_attempted = False
+                    emit(type="ready", shortcuts=bind_shortcuts())
+                else:
+                    configure()
+            elif command.get("cmd") == "quit":
+                loop.quit()
+                return False
+        except Exception as error:  # reportar al panel sin tumbar la shell
+            emit(type="error", message=str(error))
+        return True
+
+    input_channel = GLib.IOChannel.unix_new(sys.stdin.fileno())
+    GLib.io_add_watch(
+        input_channel, GLib.PRIORITY_DEFAULT,
+        GLib.IO_IN | GLib.IO_HUP, read_command,
+    )
+    try:
+        loop.run()
+    finally:
+        if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+            try:
+                apply_hyprland_bindings([])
+            except Exception as error:
+                emit(type="error", message=f"No pude limpiar los atajos de Hyprland: {error}")
+        bus.call_sync(
+            PORTAL, session, "org.freedesktop.portal.Session", "Close",
+            None, None, Gio.DBusCallFlags.NONE, 1000, None,
+        )
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as error:
+        emit(type="error", message=str(error))
+        sys.exit(1)
