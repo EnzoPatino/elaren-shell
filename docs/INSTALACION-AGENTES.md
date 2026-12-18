@@ -73,12 +73,13 @@ cat /etc/os-release | head -3
 ## 2. Dependencias
 
 Obligatorias: Quickshell (Qt 6), Git, Python 3, Bash y la fuente
-**Material Symbols Rounded**. En Plasma, además, `python3-gi`.
+**Material Symbols Rounded**. `python3-gi` se usa para los atajos globales y,
+en Plasma, también para la integración con KWin.
 
 ```bash
 quickshell --version                              # tiene que responder
 fc-list | grep -i "material symbols"              # tiene que listar al menos una
-python3 -c "import gi" && echo "python3-gi ok"    # solo Plasma
+python3 -c "import gi" && echo "python3-gi ok"    # atajos globales y KWin
 ```
 
 Nombres de paquetes habituales (verificalos con el gestor antes de
@@ -197,14 +198,23 @@ X-KDE-autostart-phase=2
 OnlyShowIn=KDE;
 ```
 
+Copiar esa entrada a las aplicaciones del usuario para que el portal de
+Wayland pueda identificar Elaren al registrar los atajos:
+
+```bash
+install -Dm644 ~/.config/autostart/elaren.desktop ~/.local/share/applications/elaren.desktop
+```
+
 Plasma lo lanza como la unidad `app-elaren@autostart.service`. Si la persona
 ya tenía Elaren corriendo a mano, cerrá esa instancia y arrancala con
 `systemctl --user start app-elaren@autostart.service` para que quede igual
 que en el próximo inicio de sesión.
 
-**Atajos.** No edites `kglobalshortcutsrc` a mano. Pasale a la persona estos
-comandos para que los asigne en Configuración del sistema → Atajos → Añadir
-comando:
+**Atajos.** Para las acciones de Elaren, usá Configuración → Sistema → Atajos.
+En Plasma se abre el selector del portal de Wayland. En Hyprland se asignan
+desde esa página y Elaren registra las teclas mediante el IPC del compositor.
+Si el portal no está disponible en Plasma, estos comandos siguen sirviendo
+como alternativa para Configuración del sistema → Atajos → Añadir comando:
 
 | Acción | Comando sugerido | Tecla sugerida |
 |---|---|---|
@@ -256,7 +266,7 @@ grep -rn "source" ~/.config/hypr/hyprland.conf    # la config puede estar repart
 - Con la configuración en Lua (`hyprland.lua`), el atajo de Fondos es
   `create_bind("SUPER + W", hl.dsp.exec_cmd("qs ipc -p <ruta>/shell.qml call bar toggle wallpaper"))`.
   `bar open|toggle <pestaña>` sirve para cualquier pestaña de la isla
-  (home, music, system, tray, calendar, wallpaper); `bar close` la cierra.
+  (home, capture, music, system, tray, calendar, wallpaper); `bar close` la cierra.
 - Si ya hay `bind` para esas teclas (con `wpctl` o `brightnessctl`),
   comentalos: si no, cada tecla actúa dos veces.
 - Si hay `exec-once` de otra barra (waybar, eww, otra shell de Quickshell),

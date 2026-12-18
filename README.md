@@ -113,8 +113,8 @@ distribución; buscalos en tu gestor si alguno no aparece):
 | Fedora | `sudo dnf install git python3 python3-gobject` y Quickshell desde un repositorio COPR |
 
 Si tu distribución no empaqueta Quickshell, seguí las instrucciones de
-<https://quickshell.org>. `python3-gi` (o su equivalente) solo hace falta en
-Plasma.
+<https://quickshell.org>. `python3-gi` (o su equivalente) se usa para los
+atajos globales y para la integración con KWin en Plasma.
 
 **Fuente de iconos.** Sin Material Symbols Rounded los iconos se ven como
 texto. Si `fc-list | grep -i "material symbols"` no lista nada, instalala solo
@@ -160,6 +160,13 @@ sola en cada sesión.
    X-KDE-autostart-after=panel
    X-KDE-autostart-phase=2
    OnlyShowIn=KDE;
+   ```
+
+   Para que el portal de Wayland pueda identificar a Elaren al registrar
+   atajos, instalá esa misma entrada en las aplicaciones del usuario:
+
+   ```bash
+   install -Dm644 ~/.config/autostart/elaren.desktop ~/.local/share/applications/elaren.desktop
    ```
 
 2. **Atajos** (opcional). En Configuración del sistema → Atajos → Añadir
@@ -299,8 +306,10 @@ segundo clic).
 
 - **Dock**: apps fijadas y abiertas. Clic abre, alterna o rota entre
   ventanas; clic medio abre otra instancia. Se esconde solo y aparece al tocar
-  el borde inferior o con el escritorio vacío. Tamaño y comportamiento en
-  Configuración → Dock.
+  el borde inferior. Tamaño y comportamiento en
+  Configuración → Dock. Durante Gaming se oculta al dejar de usarlo y aparece
+  al acercar el cursor al borde inferior o al dock; conserva los clics y no
+  activa los efectos de ampliación.
 - **Fondo**: en una sesión de Plasma normal el fondo lo sigue dibujando
   Plasma. Si `plasmashell` no está corriendo (o en Hyprland), lo dibuja
   Elaren, con el wallpaper configurado en Plasma o el de
@@ -340,16 +349,16 @@ Sobre el fondo y debajo de las ventanas (Configuración → Widgets):
   en Configuración → Widgets o se busca con un diálogo (`kdialog` en Plasma o
   `zenity`, lo habitual en Hyprland; los dos son opcionales).
 
-Se arrastran para acomodarlos (con imán a bordes y centro) y la posición se
-guarda; se pueden bloquear, escalar y mostrar con o sin tarjeta de vidrio.
+En modo edición se arrastran para acomodarlos (con imán a bordes y centro) y
+la posición se guarda. Se pueden escalar y mostrar con o sin tarjeta de vidrio.
 
 **Modo edición**: clic derecho sobre cualquier widget (o Configuración →
 Widgets → Editar, o `call widgets edit`). Mientras dura, la capa sube por
-encima de las ventanas, todos se arrastran aunque estén bloqueados, la esquina
+encima de las ventanas, los widgets se pueden arrastrar y la esquina
 inferior derecha cambia el tamaño de cada uno, la cruz lo quita, y la barra de
 arriba agrega los que faltan. Esc, un clic en el vacío o **Listo** terminan.
 
-### Carrusel de fondos
+### Gestor de wallpapers
 
 Una tira de fondos a pantalla completa para cambiar rápido: el que está al
 frente se ve de fondo antes de ponerlo. Arriba, una pastilla por carpeta (la
@@ -383,8 +392,9 @@ espectro real; sin él, barras moduladas por el nivel de audio de PipeWire.
 Mientras está activo, Elaren gasta lo mínimo para dejarle la GPU al juego:
 descarga el visualizador y los widgets, apaga el desenfoque de KWin (el vidrio
 pasa a ser casi opaco) y las animaciones, oculta el dock y lee las métricas
-cada 10 s. Opcionalmente evita que la pantalla se apague o se bloquee. Al
-apagarlo todo vuelve a como estaba.
+cada 10 s. El dock aparece al acercar el cursor al borde inferior o a su zona.
+Opcionalmente evita que la pantalla se apague o se bloquee. Al apagarlo todo
+vuelve a como estaba.
 
 Se prende con el botón de la barra, con un atajo o, desde Configuración →
 Modo gaming, solo mientras un juego use
@@ -481,14 +491,28 @@ Si quedara trabada, ver [Solución de problemas](#solución-de-problemas).
 
 ## Atajos y comandos IPC
 
-Todo se controla con `qs ipc -p <ruta>/shell.qml call <destino> <función>`.
-Asigná estos comandos a atajos en Configuración del sistema → Atajos (Plasma)
-o con `bind` en `hyprland.conf`. `qs ipc -p <ruta>/shell.qml show` lista todo.
+Los atajos de acciones propias de Elaren se configuran desde Configuración →
+Sistema → Atajos. En Plasma se abre el selector del portal de Wayland. En
+Hyprland elegís **Asignar** junto a una acción y Elaren instala la combinación
+mediante el IPC del compositor; no hace falta editar `hyprland.conf`. También
+podés llamar cualquier acción por IPC con
+`qs ipc -p <ruta>/shell.qml call <destino> <función>` o crear tus propios
+atajos del compositor. `qs ipc -p <ruta>/shell.qml show` lista todo.
+
+El catálogo agrupa las acciones en **Capturas**, **Paneles**, **Escritorio y
+widgets**, **Audio y multimedia** y **Sesión**. Incluye los cuatro modos de
+captura, el lanzador y los paneles de la isla, edición de widgets, cambio de
+escritorio, controles de audio y brillo, música, modo gaming, mantener la
+pantalla encendida y bloqueo. Usá el buscador para filtrar y abrí un grupo para
+ver qué combinación tiene cada acción. Hyprland permite buscar, asignar,
+cambiar o quitar cada combinación desde esta página.
 
 | Destino | Funciones | Ejemplo |
 |---|---|---|
 | `launcher` | `toggle`, `open`, `close` | `call launcher toggle` |
 | `settings` | `toggle`, `close`, `openPage <id>` | `call settings openPage widgets` |
+| `shortcuts` | `configure` (abrir la configuración de atajos) | `call shortcuts configure` |
+| `bar` | `open <pestaña>`, `toggle <pestaña>`, `close` | `call bar open capture` |
 | `power` | `lock`, `suspend`, `logout`, `reboot`, `poweroff`, `cancel`, `preview <acción>` | `call power preview poweroff` (solo la animación) |
 | `volume` | `up`, `down`, `mute`, `set <0-100>`, `get` | `call volume set 40` |
 | `brightness` | `up`, `down`, `set <0-100>`, `get` | `call brightness up` |
@@ -496,16 +520,18 @@ o con `bind` en `hyprland.conf`. `qs ipc -p <ruta>/shell.qml show` lista todo.
 | `gamemode` | `toggle`, `enable`, `disable`, `status` | `call gamemode toggle` |
 | `visualizer` | `cycle`, `setStyle <estilo>`, `place`, `done`, `setDirection <dir>` | `call visualizer setStyle wave` |
 | `widgets` | `edit`, `done`, `toggle` (modo edición del escritorio) | `call widgets edit` |
-| `wallpapers` | `toggle`, `open`, `close` (carrusel de fondos) | `call wallpapers toggle` |
+| `wallpapers` | `toggle`, `open`, `close` (gestor de wallpapers) | `call wallpapers toggle` |
 | `lockscreen` | `install`, `uninstall`, `test`, `status` (Plasma) | `call lockscreen status` |
 
 Páginas de `openPage`: `widgets`, `appearance`, `bar`, `dock`, `wallpaper`,
-`gaming`, `lockscreen`, `about` (`visualizer` sigue andando y abre Widgets).
+`gaming`, `shortcuts`, `lockscreen`, `about` (`visualizer` sigue andando y abre Widgets).
 
 En Plasma conviene lanzar las capturas desde Elaren (`call screenshot …`): así
 primero cierra los popups y después abre Spectacle, que si no los congela en
 la foto. En Hyprland las capturas usan `grim`/`slurp` y se guardan en
-`$XDG_PICTURES_DIR/Capturas` (o `~/Imágenes/Capturas`).
+`$XDG_PICTURES_DIR/Capturas` (o `~/Imágenes/Capturas`). También podés abrir la
+pestaña **Captura** de la isla para elegir región, pantalla completa, ventana
+activa o monitor.
 
 ## Solución de problemas
 
