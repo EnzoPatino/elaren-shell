@@ -7,9 +7,9 @@ import Quickshell.Io
 //   qs ipc -p <ruta>/shell.qml call bar toggle wallpaper
 //   qs ipc -p <ruta>/shell.qml call bar open calendar
 //   qs ipc -p <ruta>/shell.qml call bar close
-// Pestañas: home, music, system, tray, calendar, wallpaper. Hay una barra por
-// pantalla: cada una escucha estas señales y solo responde la de la pantalla
-// enfocada (modules/bar/Bar.qml).
+// Pestañas: home, capture, music, system, tray, calendar, wallpaper. Hay una
+// barra por pantalla: cada una escucha estas señales y solo responde la de la
+// pantalla enfocada (modules/bar/Bar.qml).
 Singleton {
     id: root
 

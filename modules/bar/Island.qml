@@ -14,7 +14,7 @@ Item {
     id: root
 
     property bool active: false
-    // "home" | "music" | "system" | "tray" | "calendar" | "wallpaper"
+    // "home" | "capture" | "music" | "system" | "tray" | "calendar" | "wallpaper"
     property string tab: "home"
     // Ventana de la barra: los menús de la bandeja se abren sobre ella.
     property var barWindow
@@ -23,10 +23,11 @@ Item {
 
     signal closeRequested()
 
-    // Pestañas activas según Configuración → Barra (Música, además, solo con
-    // un reproductor disponible).
+    // Inicio y Captura están siempre disponibles; las demás respetan
+    // Configuración → Barra (Música, además, requiere un reproductor).
     readonly property var tabs: [
         { id: "home", label: "Inicio", icon: "home", on: true },
+        { id: "capture", label: "Captura", icon: "screenshot", on: true },
         { id: "music", label: "Música", icon: "album", on: Config.barTabMusic && Media.available },
         { id: "system", label: "Recursos", icon: "monitor_heart", on: Config.barTabSystem },
         { id: "tray", label: "Bandeja", icon: "apps", on: Config.barTabTray },
@@ -142,7 +143,7 @@ Item {
         x: (root.width - width) / 2
         y: tabRow.y + tabRow.height + Theme.spacing.normal
         active: root.active
-        sourceComponent: root.tab === "wallpaper" ? wallpaperView : root.tab === "calendar" ? calendarView : root.tab === "system" ? systemView : root.tab === "tray" ? trayView : root.mediaTab ? musicView : homeView
+        sourceComponent: root.tab === "capture" ? captureView : root.tab === "wallpaper" ? wallpaperView : root.tab === "calendar" ? calendarView : root.tab === "system" ? systemView : root.tab === "tray" ? trayView : root.mediaTab ? musicView : homeView
 
         // Cambio de vista: entra con un leve fundido.
         onLoaded: if (item) fadeIn.restart()
@@ -162,6 +163,11 @@ Item {
         NowPlayingView {
             onDismissed: root.closeRequested()
         }
+    }
+
+    Component {
+        id: captureView
+        CaptureView {}
     }
 
     Component {
