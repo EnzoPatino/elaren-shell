@@ -11,8 +11,9 @@ import "../theme"
 // - Se descargan el visualizador y los widgets de escritorio.
 // - Se apagan el desenfoque de KWin (el vidrio se vuelve más opaco) y las
 //   animaciones (Theme.gaming).
-// - El dock se oculta (Config.gameModeHideDock) y las métricas del sistema se
-//   leen cada 10 s en vez de cada 2.
+// - El dock se oculta hasta que el puntero llega al borde o a su zona; mantiene
+//   la interacción disponible sin dejarlo fijo sobre el juego.
+// - Las métricas del sistema se leen cada 10 s en vez de cada 2.
 // - Opcional: la pantalla no se apaga ni se bloquea (Config.gameModeInhibitIdle).
 //
 // Se prende desde el botón de la barra, por IPC

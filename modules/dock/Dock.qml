@@ -13,8 +13,8 @@ import "../../services"
 //
 // - Apps fijadas (Config.pinnedApps) + apps abiertas, separadas por una línea.
 // - Clic: abre la app, o alterna/rota entre sus ventanas. Medio: nueva instancia.
-// - Se esconde solo y aparece al tocar el borde inferior (o si el escritorio
-//   actual no tiene ventanas).
+// - Se esconde solo y aparece al tocar el borde inferior. En modo Gaming se
+//   oculta cuando no se usa y vuelve al acercar el cursor.
 PanelWindow {
     id: dock
 
@@ -22,7 +22,8 @@ PanelWindow {
     readonly property int padding: 8
     readonly property int spacing: 8
     readonly property int bottomGap: 8
-    readonly property int tooltipSpace: 40
+    readonly property bool autoHideActive: Theme.gaming || Config.dockAutoHide
+    readonly property int tooltipSpace: Theme.gaming ? 0 : 40
 
     readonly property int separatorWidth: 13
     readonly property int indicatorSpace: 4 // aire extra bajo los iconos para los puntos
@@ -30,9 +31,9 @@ PanelWindow {
     // Realce al pasar el ratón: escala del icono bajo el cursor, de sus
     // vecinos inmediatos y cuánto sube. Los valores dejan aire suficiente
     // con `spacing` para que dos iconos ampliados nunca se toquen.
-    readonly property real hoverScale: Config.dockMagnification ? 1.22 : 1.04
-    readonly property real neighbourScale: Config.dockMagnification ? 1.07 : 1
-    readonly property int lift: 7
+    readonly property real hoverScale: Theme.gaming ? 1 : Config.dockMagnification ? 1.22 : 1.04
+    readonly property real neighbourScale: Theme.gaming || !Config.dockMagnification ? 1 : 1.07
+    readonly property int lift: Theme.gaming ? 0 : 7
     readonly property real headroom: iconSize * (hoverScale - 1) + lift
 
     // Centro de cada hueco respecto del centro del dock. Como el layout es
@@ -55,12 +56,13 @@ PanelWindow {
     // Ratón relativo al centro del dock.
     property real pointerX: 0
     readonly property bool hovering: zoneHover.hovered
+    readonly property bool triggerHovering: edgeHover.hovered
 
     // Icono bajo el ratón (-1 = ninguno). El área de cada icono llega hasta
     // la mitad del hueco con el vecino, así no hay "zonas muertas" entre
     // iconos que hagan parpadear el realce o la etiqueta.
     readonly property int hoveredIndex: {
-        if (!hovering) return -1;
+        if (!hovering || Theme.gaming) return -1;
         let best = -1;
         let bestDistance = (iconSize + spacing) / 2 + 1;
         for (let i = 0; i < baseCenters.length; i++) {
@@ -89,7 +91,9 @@ PanelWindow {
     property bool lingering: false
     readonly property bool desktopEmpty: Compositor.connected
         && Compositor.windowsOn(Compositor.currentDesktop).every(w => w.minimized)
-    readonly property bool shown: !Config.dockAutoHide || hovering || lingering || peeking
+    readonly property bool shown: autoHideActive
+        ? hovering || triggerHovering || lingering || (!Theme.gaming && peeking)
+        : true
 
     anchors {
         bottom: true
@@ -98,8 +102,8 @@ PanelWindow {
     }
     implicitHeight: tooltipSpace + headroom + iconSize + padding * 2 + indicatorSpace + bottomGap
     color: "transparent"
-    exclusionMode: Config.dockAutoHide ? ExclusionMode.Ignore : ExclusionMode.Normal
-    exclusiveZone: Config.dockAutoHide ? 0 : iconSize + padding * 2 + indicatorSpace + bottomGap
+    exclusionMode: autoHideActive ? ExclusionMode.Ignore : ExclusionMode.Normal
+    exclusiveZone: autoHideActive ? 0 : iconSize + padding * 2 + indicatorSpace + bottomGap
     WlrLayershell.namespace: "elaren-dock"
     WlrLayershell.layer: WlrLayer.Top
 
@@ -142,6 +146,8 @@ PanelWindow {
             height: 3
 
             HoverHandler {
+                id: edgeHover
+                enabled: dock.autoHideActive
                 onHoveredChanged: {
                     if (hovered) {
                         dock.lingering = true;
@@ -162,7 +168,7 @@ PanelWindow {
 
             HoverHandler {
                 id: zoneHover
-                onPointChanged: dock.pointerX = point.position.x - zone.width / 2
+                onPointChanged: if (!Theme.gaming) dock.pointerX = point.position.x - zone.width / 2
                 onHoveredChanged: {
                     if (hovered) {
                         dock.lingering = true;
@@ -262,7 +268,7 @@ PanelWindow {
                             smooth: true
                             mipmap: true
                             transformOrigin: Item.Bottom
-                            scale: item.appear * hoverScale * (touch.pressed ? 0.88 : 1)
+                            scale: item.appear * hoverScale * (!Theme.gaming && touch.pressed ? 0.88 : 1)
 
                             transform: [
                                 Translate { y: -icon.hoverLift },
@@ -375,7 +381,7 @@ PanelWindow {
             color: Theme.surfaceHigh
             border.color: Theme.outline
             border.width: 1
-            opacity: target && dock.hovering && dock.slide > 0.9 ? 1 : 0
+            opacity: !Theme.gaming && target && dock.hovering && dock.slide > 0.9 ? 1 : 0
             scale: opacity > 0.5 ? 1 : 0.85
             transform: Translate { y: tooltip.opacity > 0.5 ? 0 : 4; Behavior on y { Anim { duration: Theme.anim.fast } } }
 

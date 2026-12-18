@@ -147,9 +147,10 @@ Singleton {
     // estas son sus preferencias.
     // Activarlo solo mientras un juego use Feral GameMode (gamemoderun).
     property alias gameModeAuto: store.gameModeAuto
-    property alias gameModeHideDock: store.gameModeHideDock
     // Que la pantalla no se apague ni se bloquee mientras dura.
     property alias gameModeInhibitIdle: store.gameModeInhibitIdle
+    // Combinaciones de teclado propias de Elaren cuando corre en Hyprland.
+    property alias shortcutBindings: store.shortcutBindings
 
     // ── Pantalla de bloqueo ───────────────────────────────────────────────
     // La dibuja kscreenlocker con lockscreen/org.elaren.lockscreen; estas
@@ -263,8 +264,8 @@ Singleton {
         dockIconSize: 44,
         dockMagnification: true,
         gameModeAuto: false,
-        gameModeHideDock: true,
         gameModeInhibitIdle: true,
+        shortcutBindings: ({}),
         lockscreenBlur: true,
         lockscreenShowMedia: true,
         lockscreenClockSeconds: false,
@@ -387,8 +388,8 @@ Singleton {
             ]
 
             property bool gameModeAuto: false
-            property bool gameModeHideDock: true
             property bool gameModeInhibitIdle: true
+            property var shortcutBindings: ({})
 
             property bool lockscreenBlur: true
             property bool lockscreenShowMedia: true

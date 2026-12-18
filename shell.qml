@@ -99,7 +99,7 @@ ShellRoot {
             }
 
             LazyLoader {
-                active: Config.dockEnabled && !(GameMode.active && Config.gameModeHideDock)
+                active: Config.dockEnabled
 
                 Dock {
                     screen: perScreen.modelData

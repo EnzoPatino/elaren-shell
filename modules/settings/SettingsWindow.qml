@@ -1516,12 +1516,6 @@ PanelWindow {
                 icon: "tune"
 
                 SwitchRow {
-                    icon: "space_dashboard"
-                    title: "Ocultar el dock"
-                    checked: Config.gameModeHideDock
-                    onToggled: value => Config.gameModeHideDock = value
-                }
-                SwitchRow {
                     icon: "visibility_lock"
                     title: "Mantener la pantalla encendida"
                     description: "No se apaga ni se bloquea por inactividad (útil con mando)"
@@ -1531,7 +1525,7 @@ PanelWindow {
                 RowBase {
                     icon: "power_settings_new"
                     title: "Siempre se apagan"
-                    description: "Visualizador, widgets de escritorio, desenfoque de KWin y animaciones. Las métricas del sistema se leen cada 10 s."
+                    description: "Visualizador y widgets se apagan; el dock se oculta y aparece al acercar el cursor. Métricas cada 10 s."
                 }
             }
 
