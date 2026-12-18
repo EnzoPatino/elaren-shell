@@ -13,15 +13,15 @@ import "../../services"
 //
 // - Posición guardada en Config (widget<Key>X / widget<Key>Y, fracción del
 //   espacio libre), así se mantiene aunque cambie el tamaño del widget.
-// - Se arrastra con el ratón (salvo Config.widgetsLocked). El arrastre es
-//   puro QML dentro de una sola ventana: no se reubica ninguna superficie,
-//   por eso va fluido. Mientras se mueve, la capa muestra guías e imanes.
+// - Solo se arrastra en modo edición. El arrastre es puro QML dentro de una
+//   sola ventana: no se reubica ninguna superficie, por eso va fluido.
+//   Mientras se mueve, la capa muestra guías e imanes.
 // - Con Config.widgetCards va sobre una tarjeta de vidrio; si no, el
 //   contenido lleva sombra para leerse sobre cualquier fondo.
 // - Tamaño: Config.widgetScale (global) × Config.widget<Key>Scale (propio).
 // - Modo edición (WidgetEditor): clic derecho sobre cualquier widget. Todos
-//   se arrastran aunque estén bloqueados, la esquina inferior derecha cambia
-//   el tamaño y la cruz lo quita del escritorio.
+//   se pueden arrastrar, la esquina inferior derecha cambia el tamaño y la
+//   cruz lo quita del escritorio.
 Item {
     id: root
 
@@ -36,7 +36,7 @@ Item {
     readonly property int padding: card ? 22 : cardless ? 10 : 16
 
     readonly property bool editing: WidgetEditor.editing
-    readonly property bool movable: editing || !Config.widgetsLocked
+    readonly property bool movable: editing
 
     // Tamaño propio; mientras se tira de la esquina se usa `liveScale` y se
     // guarda al soltar (no se escribe el archivo en cada movimiento).
@@ -317,6 +317,7 @@ Item {
 
         MouseArea {
             anchors.fill: parent
+            enabled: root.editing
             cursorShape: Qt.PointingHandCursor
             onClicked: Config[`widget${root.key}Enabled`] = false
         }
@@ -336,6 +337,7 @@ Item {
             property real startDistance: 1
 
             anchors.fill: parent
+            enabled: root.editing
             preventStealing: true
             cursorShape: Qt.SizeFDiagCursor
 

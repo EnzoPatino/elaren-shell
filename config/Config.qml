@@ -51,8 +51,7 @@ Singleton {
 
     // ── Widgets de escritorio ─────────────────────────────────────────────
     // Cada widget: activado + posición (fracción del espacio libre, 0..1).
-    // Se arrastran con el ratón salvo que `widgetsLocked` esté activo.
-    property alias widgetsLocked: store.widgetsLocked
+    // Solo se reubican y escalan en el modo edición.
     property alias widgetScale: store.widgetScale
     // Tarjeta de vidrio detrás de cada widget (si no, solo texto con sombra)
     property alias widgetCards: store.widgetCards
@@ -226,7 +225,6 @@ Singleton {
         barTabTray: true,
         barTabCalendar: true,
         barTabWallpaper: true,
-        widgetsLocked: false,
         widgetScale: 1.0,
         widgetCards: true,
         widgetClockStyle: "digital",
@@ -342,7 +340,6 @@ Singleton {
             property bool barTabCalendar: true
             property bool barTabWallpaper: true
 
-            property bool widgetsLocked: false
             property real widgetScale: 1.0
             property bool widgetCards: true
             property string widgetClockStyle: "digital"

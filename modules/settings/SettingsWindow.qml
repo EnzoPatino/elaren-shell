@@ -940,13 +940,6 @@ PanelWindow {
                     display: v => Math.round(v * 100) + "%"
                     onMoved: value => Config.widgetScale = value
                 }
-                SwitchRow {
-                    icon: "lock"
-                    title: "Bloquear posición"
-                    description: "Bloqueados, solo se mueven en el modo edición"
-                    checked: Config.widgetsLocked
-                    onToggled: value => Config.widgetsLocked = value
-                }
             }
 
             ResetButton { section: "widget|weatherCity|visualizer" }
