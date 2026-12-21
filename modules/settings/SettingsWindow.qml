@@ -1575,7 +1575,8 @@ PanelWindow {
                     visible: Compositor.hyprland
                     icon: "keyboard_alt"
                     title: "Atajos de Hyprland"
-                    description: root.shortcutService.hyprlandMessage || "Elegí Asignar junto a una acción. Elaren guarda la combinación y la registra en Hyprland."
+                    description: root.shortcutService.hyprlandMessage || root.shortcutService.message
+                        || "Elegí Asignar junto a una acción. Elaren guarda la combinación y la registra en Hyprland. Si la combinación ya está en hyprland.conf, Hyprland la usa antes: sacala de ahí primero."
                 }
                 RowBase {
                     visible: !Compositor.hyprland

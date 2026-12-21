@@ -45,6 +45,13 @@ Singleton {
         target: root.hyprland ? null : KWin
         function onFocusedScreenAnswered(name: string) { root.focusedScreenAnswered(name); }
     }
+    // Hyprland volvió a leer su configuración (y con eso borró los binds
+    // que Elaren había puesto por hyprctl). KWin no lo emite.
+    signal configReloaded()
+    Connections {
+        target: root.hyprland ? root.backend : null
+        function onConfigReloaded(): void { root.configReloaded(); }
+    }
     readonly property string activeWindow: backend?.activeWindow ?? ""
     readonly property list<var> windows: backend?.windows ?? []
     // id de ventana → título actual (cambia mucho más seguido que `windows`)

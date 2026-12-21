@@ -3,6 +3,12 @@
 
 Lee órdenes JSON por stdin y publica eventos JSON por stdout. El compositor
 guarda las combinaciones; Elaren conserva las acciones que esas teclas llaman.
+
+En Hyprland no se usa el portal: las combinaciones se instalan con
+`hyprctl keyword bind … exec …` y cada una llama a la shell por IPC
+(`call shortcuts activate <id>`). El dispatcher `global` del portal depende
+del app id que xdg-desktop-portal le asigne a Elaren, y si no coincide con
+`elaren` la tecla queda registrada pero no hace nada.
 """
 
 import json
@@ -24,8 +30,12 @@ REGISTRY = "org.freedesktop.host.portal.Registry"
 REQUEST = "org.freedesktop.portal.Request"
 APP_ID = "elaren"
 SHORTCUTS = []
+# Parte del comando de los atajos de Elaren en Hyprland: así se reconocen al
+# reemplazarlos sin tocar los de hyprland.conf.
+HYPRLAND_MARKER = " call shortcuts activate "
+HYPRLAND = bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"))
 
-bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+bus = None if HYPRLAND else Gio.bus_get_sync(Gio.BusType.SESSION, None)
 session = ""
 bind_attempted = False
 context = GLib.MainContext.default()
@@ -72,9 +82,11 @@ def trigger_parts(trigger):
     return modifiers, key
 
 
-def apply_hyprland_bindings(bindings):
+def apply_hyprland_bindings(bindings, command_prefix=""):
     if not isinstance(bindings, list):
         raise ValueError("La lista de atajos de Hyprland no es válida")
+    if bindings and (not isinstance(command_prefix, str) or HYPRLAND_MARKER not in command_prefix + " "):
+        raise ValueError("Falta el comando para llamar a Elaren desde Hyprland")
 
     desired = []
     used = set()
@@ -85,7 +97,9 @@ def apply_hyprland_bindings(bindings):
         shortcut_id, trigger = binding
         if not isinstance(shortcut_id, str) or not isinstance(trigger, str):
             raise ValueError("Un atajo de Hyprland tiene datos inválidos")
-        if shortcut_id not in known_ids:
+        if not shortcut_id.replace("-", "").isalnum():
+            raise ValueError(f"Identificador de atajo inválido: {shortcut_id}")
+        if known_ids and shortcut_id not in known_ids:
             raise ValueError(f"La acción de Elaren no está registrada: {shortcut_id}")
         modifiers, key = trigger_parts(trigger)
         chord = (tuple(sorted(modifiers)), key)
@@ -131,10 +145,14 @@ def apply_hyprland_bindings(bindings):
         expected_mask = sum(modifier_masks[modifier] for modifier in modifiers)
         return mask == expected_mask and str(bind.get("key", "")).upper() == key
 
-    managed = [
-        bind for bind in current
-        if bind.get("dispatcher") == "global" and str(bind.get("arg", "")).startswith("elaren:")
-    ]
+    # Los de esta versión (exec + IPC) y los de la anterior (global, elaren:…).
+    def is_managed(bind):
+        dispatcher = bind.get("dispatcher")
+        arg = str(bind.get("arg", ""))
+        return (dispatcher == "global" and arg.startswith("elaren:")) or (
+            dispatcher == "exec" and HYPRLAND_MARKER in arg + " ")
+
+    managed = [bind for bind in current if is_managed(bind)]
     errors = []
 
     # Retirar solo combinaciones que Hyprland identifica como atajos de Elaren.
@@ -161,11 +179,14 @@ def apply_hyprland_bindings(bindings):
             errors.append(f"No asigné { '+'.join([*modifiers, key]) }: ya lo usa otro atajo.")
             continue
         command = subprocess.run(
-            ["hyprctl", "keyword", "bind", f"{' '.join(modifiers)}, {key}, global, elaren:{shortcut_id}"],
+            ["hyprctl", "keyword", "bind", f"{' '.join(modifiers)}, {key}, exec, {command_prefix} {shortcut_id}"],
             capture_output=True, text=True, timeout=5,
         )
-        if command.returncode != 0:
-            errors.append(f"Hyprland no aceptó { '+'.join([*modifiers, key]) }.")
+        # hyprctl puede salir con 0 y aun así contestar un error por texto.
+        reply = (command.stdout + command.stderr).strip()
+        if command.returncode != 0 or (reply and reply.lower() != "ok"):
+            errors.append(f"Hyprland no aceptó { '+'.join([*modifiers, key]) }"
+                          + (f": {reply}" if reply else "."))
 
     return " ".join(errors) if errors else "Atajos de Hyprland actualizados."
 
@@ -282,6 +303,28 @@ def on_shortcuts_changed(_connection, _sender, _path, _interface, _signal, param
         emit(type="changed", shortcuts=shortcuts)
 
 
+def hyprland_main():
+    """Hyprland: sin portal, solo instalar y retirar combinaciones."""
+    emit(type="ready", shortcuts=[])
+    try:
+        for line in sys.stdin:
+            try:
+                command = json.loads(line)
+                if command.get("cmd") == "apply-hyprland":
+                    message = apply_hyprland_bindings(command.get("bindings"), command.get("command", ""))
+                    emit(type="hyprland-status", message=message)
+                elif command.get("cmd") == "quit":
+                    break
+            except Exception as error:  # reportar al panel sin tumbar la shell
+                emit(type="hyprland-status", message=f"No pude instalar los atajos: {error}")
+    finally:
+        # Sin la shell, los atajos llamarían a un IPC que no existe.
+        try:
+            apply_hyprland_bindings([])
+        except Exception as error:
+            emit(type="error", message=f"No pude limpiar los atajos de Hyprland: {error}")
+
+
 def main():
     global session, bind_attempted
     register_host_app()
@@ -360,11 +403,6 @@ def main():
     try:
         loop.run()
     finally:
-        if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
-            try:
-                apply_hyprland_bindings([])
-            except Exception as error:
-                emit(type="error", message=f"No pude limpiar los atajos de Hyprland: {error}")
         bus.call_sync(
             PORTAL, session, "org.freedesktop.portal.Session", "Close",
             None, None, Gio.DBusCallFlags.NONE, 1000, None,
@@ -372,8 +410,9 @@ def main():
 
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, lambda *_args: sys.exit(0))
     try:
-        main()
+        hyprland_main() if HYPRLAND else main()
     except Exception as error:
         emit(type="error", message=str(error))
         sys.exit(1)

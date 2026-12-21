@@ -80,6 +80,8 @@ Scope {
     readonly property bool screenshotOverlay: false
     // Terminó scripts/screenshot.sh (bien, cancelada o con error).
     signal screenshotSettled()
+    // Se recargó hyprland.conf (ver Compositor.configReloaded).
+    signal configReloaded()
 
     function target(id: string): string {
         return "address:" + (id.startsWith("0x") ? id : "0x" + id);
@@ -145,7 +147,8 @@ Scope {
         target: Hyprland
 
         function onRawEvent(event): void {
-            if (["openwindow", "pin"].includes(event.name)) Hyprland.refreshToplevels();
+            if (event.name === "configreloaded") root.configReloaded();
+            else if (["openwindow", "pin"].includes(event.name)) Hyprland.refreshToplevels();
             // Algunas apps definen su clase después de abrir la ventana: mientras
             // haya alguna sin appId, volver a preguntar al cambiar el foco.
             else if (event.name === "activewindowv2" && root.windows.some(w => w.appId === ""))

@@ -4,7 +4,8 @@ import Quickshell.Io
 import "../config"
 
 // Atajos globales de Elaren: Plasma los gestiona con el portal de Wayland;
-// Hyprland los instala con su IPC y dispara el mismo portal de activación.
+// en Hyprland se instalan con `hyprctl keyword bind … exec …` y cada tecla
+// llama a `call shortcuts activate <id>` (ver scripts/global-shortcuts.py).
 Scope {
     id: root
 
@@ -14,7 +15,6 @@ Scope {
     property var shortcuts: []
     property string capturingId: ""
     property string hyprlandMessage: ""
-    property bool hyprlandSyncRequested: false
 
     // Catálogo de acciones propias de Elaren. Mantener las categorías acá
     // permite que la Configuración no termine como una lista interminable.
@@ -118,6 +118,11 @@ Scope {
         case Qt.Key_Down: return "DOWN";
         case Qt.Key_Print: return "PRINT";
         case Qt.Key_Pause: return "PAUSE";
+        case Qt.Key_Comma: return "COMMA";
+        case Qt.Key_Period: return "PERIOD";
+        case Qt.Key_Minus: return "MINUS";
+        case Qt.Key_Equal: return "EQUAL";
+        case Qt.Key_Slash: return "SLASH";
         default: return "";
         }
     }
@@ -128,6 +133,9 @@ Scope {
             cancelCapture();
             return;
         }
+        // Un modificador solo todavía no es la combinación: esperar la tecla.
+        if ([Qt.Key_Shift, Qt.Key_Control, Qt.Key_Alt, Qt.Key_AltGr, Qt.Key_Meta,
+             Qt.Key_Super_L, Qt.Key_Super_R].includes(key)) return;
         const keys = [];
         if (modifiers & Qt.MetaModifier) keys.push("SUPER");
         if (modifiers & Qt.ControlModifier) keys.push("CTRL");
@@ -178,14 +186,28 @@ Scope {
         applyHyprlandBindings();
     }
 
+    // Comando que Hyprland corre con cada atajo (se le suma el id).
+    readonly property string hyprlandCommand:
+        `qs ipc -p '${Quickshell.shellPath("shell.qml").replace(/'/g, "'\\''")}' call shortcuts activate`
+
     function applyHyprlandBindings(): void {
-        if (!Compositor.hyprland || !running) return;
+        if (!Compositor.hyprland) return;
+        if (!running) {
+            hyprlandMessage = "Esperando al ayudante de atajos…";
+            return;
+        }
         const bindings = [];
         const saved = Config.shortcutBindings ?? {};
         for (const id of Object.keys(saved)) {
             if (saved[id]) bindings.push([id, saved[id]]);
         }
-        bridge.write(JSON.stringify({ cmd: "apply-hyprland", bindings }) + "\n");
+        bridge.write(JSON.stringify({ cmd: "apply-hyprland", bindings, command: hyprlandCommand }) + "\n");
+    }
+
+    // Recargar hyprland.conf borra los binds puestos por hyprctl.
+    Connections {
+        target: Compositor
+        function onConfigReloaded(): void { root.applyHyprlandBindings(); }
     }
 
     function start(): void {
@@ -213,13 +235,11 @@ Scope {
                 shortcuts = event.shortcuts ?? shortcuts;
                 message = "";
                 restart.stop();
-                if (event.type === "ready" && Compositor.hyprland && !hyprlandSyncRequested) {
-                    hyprlandSyncRequested = true;
-                    configure();
-                    if (configurePending) configurePending = false;
+                if (Compositor.hyprland) {
+                    configurePending = false;
+                    if (event.type === "ready") applyHyprlandBindings();
                     return;
                 }
-                if (event.type === "ready" && Compositor.hyprland) applyHyprlandBindings();
                 if (configurePending) {
                     configurePending = false;
                     configure();
@@ -232,44 +252,49 @@ Scope {
             } else if (event.type === "hyprland-status") {
                 hyprlandMessage = event.message;
             } else if (event.type === "activated") {
-                switch (event.id) {
-                case "launcher": AppLauncher.toggle(); break;
-                case "wallpapers": WallpaperCarousel.toggle(); break;
-                case "screenshot-region": Compositor.screenshot("region"); break;
-                case "screenshot-fullscreen": Compositor.screenshot("fullscreen"); break;
-                case "screenshot-window": Compositor.screenshot("window"); break;
-                case "screenshot-monitor": Compositor.screenshot("monitor"); break;
-                case "bar-home": BarControl.openRequested("home", false); break;
-                case "bar-capture": BarControl.openRequested("capture", false); break;
-                case "bar-music": BarControl.openRequested("music", false); break;
-                case "bar-system": BarControl.openRequested("system", false); break;
-                case "bar-tray": BarControl.openRequested("tray", false); break;
-                case "bar-calendar": BarControl.openRequested("calendar", false); break;
-                case "bar-close": BarControl.closeRequested(); break;
-                case "widgets-edit": WidgetEditor.toggle(); break;
-                case "desktop-previous": Workspaces.cycle(-1); break;
-                case "desktop-next": Workspaces.cycle(1); break;
-                case "visualizer-cycle": Visualizer.cycleStyle(); break;
-                case "visualizer-place":
-                    if (!Visualizer.placing) Config.visualizerEnabled = true;
-                    Visualizer.placing = !Visualizer.placing;
-                    break;
-                case "volume-up": Audio.changeVolume(0.05); break;
-                case "volume-down": Audio.changeVolume(-0.05); break;
-                case "volume-mute": Audio.toggleMute(); break;
-                case "brightness-up": Brightness.change(0.05); break;
-                case "brightness-down": Brightness.change(-0.05); break;
-                case "media-toggle": Media.togglePlaying(); break;
-                case "media-previous": Media.previous(); break;
-                case "media-next": Media.next(); break;
-                case "gaming": GameMode.toggle(); break;
-                case "caffeine": Caffeine.toggle(); break;
-                case "lock": Power.run("lock"); break;
-                case "settings": Settings.toggle(); break;
-                }
+                trigger(event.id);
             }
         } catch (error) {
             console.warn("global-shortcuts:", error, data);
+        }
+    }
+
+    function trigger(id: string): void {
+        switch (id) {
+        case "launcher": AppLauncher.toggle(); break;
+        case "wallpapers": WallpaperCarousel.toggle(); break;
+        case "screenshot-region": Compositor.screenshot("region"); break;
+        case "screenshot-fullscreen": Compositor.screenshot("fullscreen"); break;
+        case "screenshot-window": Compositor.screenshot("window"); break;
+        case "screenshot-monitor": Compositor.screenshot("monitor"); break;
+        case "bar-home": BarControl.openRequested("home", false); break;
+        case "bar-capture": BarControl.openRequested("capture", false); break;
+        case "bar-music": BarControl.openRequested("music", false); break;
+        case "bar-system": BarControl.openRequested("system", false); break;
+        case "bar-tray": BarControl.openRequested("tray", false); break;
+        case "bar-calendar": BarControl.openRequested("calendar", false); break;
+        case "bar-close": BarControl.closeRequested(); break;
+        case "widgets-edit": WidgetEditor.toggle(); break;
+        case "desktop-previous": Workspaces.cycle(-1); break;
+        case "desktop-next": Workspaces.cycle(1); break;
+        case "visualizer-cycle": Visualizer.cycleStyle(); break;
+        case "visualizer-place":
+            if (!Visualizer.placing) Config.visualizerEnabled = true;
+            Visualizer.placing = !Visualizer.placing;
+            break;
+        case "volume-up": Audio.changeVolume(0.05); break;
+        case "volume-down": Audio.changeVolume(-0.05); break;
+        case "volume-mute": Audio.toggleMute(); break;
+        case "brightness-up": Brightness.change(0.05); break;
+        case "brightness-down": Brightness.change(-0.05); break;
+        case "media-toggle": Media.togglePlaying(); break;
+        case "media-previous": Media.previous(); break;
+        case "media-next": Media.next(); break;
+        case "gaming": GameMode.toggle(); break;
+        case "caffeine": Caffeine.toggle(); break;
+        case "lock": Power.run("lock"); break;
+        case "settings": Settings.toggle(); break;
+        default: console.warn("global-shortcuts: acción desconocida", id);
         }
     }
 
@@ -279,6 +304,9 @@ Scope {
             if (Compositor.hyprland) Settings.show("shortcuts");
             else root.configure();
         }
+        // Lo llaman los atajos instalados en Hyprland; sirve también a mano:
+        //   qs ipc -p <ruta>/shell.qml call shortcuts activate wallpapers
+        function activate(id: string): void { root.trigger(id); }
     }
 
     Process {
@@ -290,8 +318,9 @@ Scope {
         stderr: SplitParser { onRead: data => console.warn("global-shortcuts:", data) }
         onExited: code => {
             root.running = false;
-            root.hyprlandSyncRequested = false;
-            if (root.message === "") root.message = "No se pudo conectar con el portal de atajos de Wayland";
+            if (root.message === "") root.message = Compositor.hyprland
+                ? "No se pudo iniciar el ayudante de atajos de Hyprland"
+                : "No se pudo conectar con el portal de atajos de Wayland";
             console.warn("global-shortcuts: el helper terminó con código", code);
             restart.start();
         }

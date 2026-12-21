@@ -494,7 +494,9 @@ Si quedara trabada, ver [Solución de problemas](#solución-de-problemas).
 Los atajos de acciones propias de Elaren se configuran desde Configuración →
 Sistema → Atajos. En Plasma se abre el selector del portal de Wayland. En
 Hyprland elegís **Asignar** junto a una acción y Elaren instala la combinación
-mediante el IPC del compositor; no hace falta editar `hyprland.conf`. También
+mediante el IPC del compositor; no hace falta editar `hyprland.conf`. Si esa
+combinación ya está en `hyprland.conf`, Hyprland usa la suya: sacala de ahí
+primero. También
 podés llamar cualquier acción por IPC con
 `qs ipc -p <ruta>/shell.qml call <destino> <función>` o crear tus propios
 atajos del compositor. `qs ipc -p <ruta>/shell.qml show` lista todo.
@@ -511,7 +513,7 @@ cambiar o quitar cada combinación desde esta página.
 |---|---|---|
 | `launcher` | `toggle`, `open`, `close` | `call launcher toggle` |
 | `settings` | `toggle`, `close`, `openPage <id>` | `call settings openPage widgets` |
-| `shortcuts` | `configure` (abrir la configuración de atajos) | `call shortcuts configure` |
+| `shortcuts` | `configure` (abrir la configuración de atajos), `activate <acción>` | `call shortcuts activate wallpapers` |
 | `bar` | `open <pestaña>`, `toggle <pestaña>`, `close` | `call bar open capture` |
 | `power` | `lock`, `suspend`, `logout`, `reboot`, `poweroff`, `cancel`, `preview <acción>` | `call power preview poweroff` (solo la animación) |
 | `volume` | `up`, `down`, `mute`, `set <0-100>`, `get` | `call volume set 40` |
