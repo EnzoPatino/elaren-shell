@@ -5,7 +5,8 @@ Lee órdenes JSON por stdin y publica eventos JSON por stdout. El compositor
 guarda las combinaciones; Elaren conserva las acciones que esas teclas llaman.
 
 En Hyprland no se usa el portal: las combinaciones se instalan con
-`hyprctl keyword bind … exec …` y cada una llama a la shell por IPC
+`hyprctl keyword bind … exec …` (o, con hyprland.lua, que no acepta
+`keyword`, con `hyprctl eval 'hl.bind(…)'`) y cada una llama a la shell por IPC
 (`call shortcuts activate <id>`). El dispatcher `global` del portal depende
 del app id que xdg-desktop-portal le asigne a Elaren, y si no coincide con
 `elaren` la tecla queda registrada pero no hace nada.
@@ -18,10 +19,14 @@ import subprocess
 import sys
 import uuid
 
-import gi
+HYPRLAND = bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"))
 
-gi.require_version("Gio", "2.0")
-from gi.repository import Gio, GLib  # noqa: E402
+# Solo el portal (Plasma) necesita PyGObject: en Hyprland puede no estar.
+if not HYPRLAND:
+    import gi
+
+    gi.require_version("Gio", "2.0")
+    from gi.repository import Gio, GLib  # noqa: E402
 
 PORTAL = "org.freedesktop.portal.Desktop"
 PATH = "/org/freedesktop/portal/desktop"
@@ -33,12 +38,15 @@ SHORTCUTS = []
 # Parte del comando de los atajos de Elaren en Hyprland: así se reconocen al
 # reemplazarlos sin tocar los de hyprland.conf.
 HYPRLAND_MARKER = " call shortcuts activate "
-HYPRLAND = bool(os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"))
+# Con hyprland.lua, `hyprctl binds` no muestra el comando: se reconocen por la
+# descripción (`elaren:<id>`).
+HYPRLAND_DESCRIPTION = "elaren:"
+MODIFIER_MASKS = {"SUPER": 64, "CTRL": 4, "ALT": 8, "SHIFT": 1}
 
 bus = None if HYPRLAND else Gio.bus_get_sync(Gio.BusType.SESSION, None)
 session = ""
 bind_attempted = False
-context = GLib.MainContext.default()
+context = None if HYPRLAND else GLib.MainContext.default()
 
 
 def emit(**data):
@@ -82,6 +90,45 @@ def trigger_parts(trigger):
     return modifiers, key
 
 
+def hyprctl(*args):
+    """Corre hyprctl y devuelve el error ("" si anduvo)."""
+    result = subprocess.run(["hyprctl", *args], capture_output=True, text=True, timeout=5)
+    # hyprctl puede salir con 0 y aun así contestar un error por texto.
+    reply = (result.stdout + result.stderr).strip()
+    if result.returncode == 0 and reply.lower() in ("", "ok"):
+        return ""
+    return reply or f"hyprctl terminó con código {result.returncode}"
+
+
+def hyprland_uses_lua():
+    # Las versiones sin Lua no conocen `status`: contestan texto, no JSON.
+    result = subprocess.run(["hyprctl", "-j", "status"], capture_output=True, text=True, timeout=5)
+    try:
+        return json.loads(result.stdout).get("configProvider") == "lua"
+    except (json.JSONDecodeError, AttributeError):
+        return False
+
+
+def lua_string(text):
+    # Los escapes de JSON (\\, \", \n) valen en Lua; los \uXXXX no.
+    return json.dumps(text, ensure_ascii=False)
+
+
+def hyprland_unbind(lua, modifiers, key):
+    if lua:
+        return hyprctl("eval", f"hl.unbind({lua_string(' + '.join([*modifiers, key]))})")
+    return hyprctl("keyword", "unbind", f"{' '.join(modifiers)}, {key}")
+
+
+def hyprland_bind(lua, modifiers, key, command, shortcut_id):
+    if lua:
+        chord = lua_string(" + ".join([*modifiers, key]))
+        description = lua_string(HYPRLAND_DESCRIPTION + shortcut_id)
+        return hyprctl("eval", f"hl.bind({chord}, hl.dsp.exec_cmd({lua_string(command)}), "
+                               f"{{ description = {description} }})")
+    return hyprctl("keyword", "bind", f"{' '.join(modifiers)}, {key}, exec, {command}")
+
+
 def apply_hyprland_bindings(bindings, command_prefix=""):
     if not isinstance(bindings, list):
         raise ValueError("La lista de atajos de Hyprland no es válida")
@@ -102,6 +149,8 @@ def apply_hyprland_bindings(bindings, command_prefix=""):
         if known_ids and shortcut_id not in known_ids:
             raise ValueError(f"La acción de Elaren no está registrada: {shortcut_id}")
         modifiers, key = trigger_parts(trigger)
+        # Orden fijo: hl.unbind compara el texto de la combinación.
+        modifiers = [name for name in MODIFIER_MASKS if name in modifiers]
         chord = (tuple(sorted(modifiers)), key)
         if chord in used:
             raise ValueError(f"La combinación {trigger} está asignada más de una vez")
@@ -135,29 +184,30 @@ def apply_hyprland_bindings(bindings, command_prefix=""):
     if not isinstance(current, list):
         raise RuntimeError("Hyprland devolvió una lista de atajos inesperada")
 
-    modifier_masks = {"SHIFT": 1, "CTRL": 4, "ALT": 8, "SUPER": 64}
-
     def same_chord(bind, modifiers, key):
         try:
             mask = int(bind.get("modmask", -1))
         except (TypeError, ValueError):
             return False
-        expected_mask = sum(modifier_masks[modifier] for modifier in modifiers)
+        expected_mask = sum(MODIFIER_MASKS[modifier] for modifier in modifiers)
         return mask == expected_mask and str(bind.get("key", "")).upper() == key
 
     # Los de esta versión (exec + IPC) y los de la anterior (global, elaren:…).
     def is_managed(bind):
         dispatcher = bind.get("dispatcher")
         arg = str(bind.get("arg", ""))
+        if str(bind.get("description", "")).startswith(HYPRLAND_DESCRIPTION):
+            return True
         return (dispatcher == "global" and arg.startswith("elaren:")) or (
             dispatcher == "exec" and HYPRLAND_MARKER in arg + " ")
 
     managed = [bind for bind in current if is_managed(bind)]
     errors = []
+    lua = hyprland_uses_lua()
 
     # Retirar solo combinaciones que Hyprland identifica como atajos de Elaren.
     for bind in managed:
-        modifiers = [name for name, mask in modifier_masks.items() if int(bind.get("modmask", 0)) & mask]
+        modifiers = [name for name, mask in MODIFIER_MASKS.items() if int(bind.get("modmask", 0)) & mask]
         key = str(bind.get("key", "")).upper()
         if not key:
             continue
@@ -165,12 +215,9 @@ def apply_hyprland_bindings(bindings, command_prefix=""):
         if external:
             errors.append(f"No pude liberar { '+'.join([*modifiers, key]) }: ya lo usa otro atajo.")
             continue
-        unbind = subprocess.run(
-            ["hyprctl", "keyword", "unbind", f"{' '.join(modifiers)}, {key}"],
-            capture_output=True, text=True, timeout=5,
-        )
-        if unbind.returncode != 0:
-            errors.append(f"Hyprland no pudo liberar { '+'.join([*modifiers, key]) }.")
+        error = hyprland_unbind(lua, modifiers, key)
+        if error:
+            errors.append(f"Hyprland no pudo liberar { '+'.join([*modifiers, key]) }: {error}")
 
     for shortcut_id, modifiers, key, _chord in desired:
         conflict = next((bind for bind in current if same_chord(bind, modifiers, key)
@@ -178,15 +225,9 @@ def apply_hyprland_bindings(bindings, command_prefix=""):
         if conflict:
             errors.append(f"No asigné { '+'.join([*modifiers, key]) }: ya lo usa otro atajo.")
             continue
-        command = subprocess.run(
-            ["hyprctl", "keyword", "bind", f"{' '.join(modifiers)}, {key}, exec, {command_prefix} {shortcut_id}"],
-            capture_output=True, text=True, timeout=5,
-        )
-        # hyprctl puede salir con 0 y aun así contestar un error por texto.
-        reply = (command.stdout + command.stderr).strip()
-        if command.returncode != 0 or (reply and reply.lower() != "ok"):
-            errors.append(f"Hyprland no aceptó { '+'.join([*modifiers, key]) }"
-                          + (f": {reply}" if reply else "."))
+        error = hyprland_bind(lua, modifiers, key, f"{command_prefix} {shortcut_id}", shortcut_id)
+        if error:
+            errors.append(f"Hyprland no aceptó { '+'.join([*modifiers, key]) }: {error}")
 
     return " ".join(errors) if errors else "Atajos de Hyprland actualizados."
 
@@ -305,24 +346,19 @@ def on_shortcuts_changed(_connection, _sender, _path, _interface, _signal, param
 
 def hyprland_main():
     """Hyprland: sin portal, solo instalar y retirar combinaciones."""
+    # Al salir no se retiran: al recargar la shell, el ayudante viejo borraría
+    # los que acaba de poner el nuevo. Sin la shell, la tecla no hace nada.
     emit(type="ready", shortcuts=[])
-    try:
-        for line in sys.stdin:
-            try:
-                command = json.loads(line)
-                if command.get("cmd") == "apply-hyprland":
-                    message = apply_hyprland_bindings(command.get("bindings"), command.get("command", ""))
-                    emit(type="hyprland-status", message=message)
-                elif command.get("cmd") == "quit":
-                    break
-            except Exception as error:  # reportar al panel sin tumbar la shell
-                emit(type="hyprland-status", message=f"No pude instalar los atajos: {error}")
-    finally:
-        # Sin la shell, los atajos llamarían a un IPC que no existe.
+    for line in sys.stdin:
         try:
-            apply_hyprland_bindings([])
-        except Exception as error:
-            emit(type="error", message=f"No pude limpiar los atajos de Hyprland: {error}")
+            command = json.loads(line)
+            if command.get("cmd") == "apply-hyprland":
+                message = apply_hyprland_bindings(command.get("bindings"), command.get("command", ""))
+                emit(type="hyprland-status", message=message)
+            elif command.get("cmd") == "quit":
+                break
+        except Exception as error:  # reportar al panel sin tumbar la shell
+            emit(type="hyprland-status", message=f"No pude instalar los atajos: {error}")
 
 
 def main():

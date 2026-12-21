@@ -4,7 +4,7 @@ import Quickshell.Io
 import "../config"
 
 // Atajos globales de Elaren: Plasma los gestiona con el portal de Wayland;
-// en Hyprland se instalan con `hyprctl keyword bind … exec …` y cada tecla
+// en Hyprland se instalan con `hyprctl` (conf o Lua) y cada tecla
 // llama a `call shortcuts activate <id>` (ver scripts/global-shortcuts.py).
 Scope {
     id: root
@@ -168,7 +168,6 @@ Scope {
         bindings[id] = trigger;
         Config.shortcutBindings = bindings;
         capturingId = "";
-        applyHyprlandBindings();
     }
 
     function actionTitle(id: string): string {
@@ -183,7 +182,6 @@ Scope {
         const bindings = Object.assign({}, Config.shortcutBindings ?? {});
         delete bindings[id];
         Config.shortcutBindings = bindings;
-        applyHyprlandBindings();
     }
 
     // Comando que Hyprland corre con cada atajo (se le suma el id).
@@ -204,10 +202,17 @@ Scope {
         bridge.write(JSON.stringify({ cmd: "apply-hyprland", bindings, command: hyprlandCommand }) + "\n");
     }
 
-    // Recargar hyprland.conf borra los binds puestos por hyprctl.
+    // Recargar la configuración de Hyprland borra los binds puestos por hyprctl.
     Connections {
         target: Compositor
         function onConfigReloaded(): void { root.applyHyprlandBindings(); }
+    }
+    // Config lee settings.json después de arrancar (y el ayudante puede estar
+    // listo antes): aplicar también cuando llegan o cambian las combinaciones,
+    // sea desde este panel o editando el archivo.
+    Connections {
+        target: Config
+        function onShortcutBindingsChanged(): void { root.applyHyprlandBindings(); }
     }
 
     function start(): void {
