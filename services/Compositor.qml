@@ -80,7 +80,7 @@ Singleton {
         target: root.backend
 
         // KWin: el puente ya ve el selector de Spectacle (que tapa todo).
-        // Hyprland: terminó scripts/screenshot.sh.
+        // Hyprland: terminó la captura (services/ScreenCapture.qml).
         function onScreenshotSettled(): void {
             pendingClear.stop();
             root.screenshotPending = false;
@@ -116,14 +116,14 @@ Singleton {
         onTriggered: {
             root.backend.screenshot(root.pendingMode);
             // En Hyprland el selector puede quedar abierto un rato: ahí manda
-            // el fin del script, con un respaldo largo por si se cuelga.
+            // el fin de la captura, con un respaldo largo por si se cuelga.
             pendingClear.interval = root.hyprland ? 60000 : 2500;
             pendingClear.restart();
         }
     }
 
     // Respaldo por si el puente de KWin no ve la ventana de Spectacle (o en
-    // modos sin selector, donde no aparece ninguna), o por si el script de
+    // modos sin selector, donde no aparece ninguna), o por si la captura de
     // Hyprland no termina nunca: los popups no pueden quedar ocultos.
     Timer {
         id: pendingClear

@@ -73,7 +73,7 @@ _Isla, visualizador, fondos y bloqueo de sesión (2:00)._
 | Entorno | Estado | Integración |
 |---|---|---|
 | KDE Plasma 6 (Wayland) | Compatible | Ventanas y escritorios de KWin, bandeja del sistema, fondo de Plasma, capturas con Spectacle y pantalla de bloqueo opcional para kscreenlocker |
-| Hyprland | Compatible | Ventanas y escritorios mediante `Quickshell.Hyprland`, capturas con `grim`/`slurp` y bloqueo de sesión propio (`ext-session-lock` y PAM) |
+| Hyprland | Compatible | Ventanas y escritorios mediante `Quickshell.Hyprland`, capturador de pantalla propio y bloqueo de sesión propio (`ext-session-lock` y PAM) |
 | X11 u otros compositores | No soportado | — |
 
 Elaren es una shell complementaria: no reemplaza `plasmashell` ni configura
@@ -96,7 +96,7 @@ Opcionales:
 | Modo gaming automático por juego | Feral GameMode (`gamemode`) |
 | Botón de Bluetooth | `bluez` con el servicio `bluetooth` activo (Plasma ya lo trae) |
 | Botón de perfil de energía | `power-profiles-daemon` o `tuned-ppd` (Plasma ya trae uno de los dos) |
-| Capturas en Hyprland | `grim`; `slurp` para regiones; `wl-copy` y `notify-send` para copiar y avisar |
+| Capturas en Hyprland | `wl-copy` y `notify-send` para copiar y avisar (la captura es propia de Elaren) |
 | Bloqueo en Hyprland | `busctl`, `gdbus` y `systemd-inhibit` |
 | Pantalla de bloqueo en Plasma | `kscreenlocker` y `systemd --user` |
 | Clima y letras | Conexión a internet al consultarlos |
@@ -128,7 +128,7 @@ fc-cache -f ~/.local/share/fonts
 ```
 
 Los opcionales de la tabla anterior se instalan con el mismo gestor (por
-ejemplo `cava`, `gamemode`, `grim`, `slurp`), solo si querés esa función.
+ejemplo `cava`, `gamemode`, `wl-copy`), solo si querés esa función.
 
 ## Instalación
 
@@ -273,6 +273,7 @@ Clic en el avatar o el reloj y la isla crece desde la barra como una sola
 forma de vidrio, con pestañas:
 
 - **Inicio**: avatar y reloj en grande, con saludo y fecha.
+- **Captura**: región, pantalla completa, ventana activa o monitor.
 - **Música** y **Letra**: el reproductor (solo con uno activo). Vinilo (clic =
   pausa, rueda = ±5 s), progreso, controles, volumen y selector de
   reproductor. La letra es sincronizada: clic en una línea para saltar ahí.
@@ -530,8 +531,11 @@ Páginas de `openPage`: `widgets`, `appearance`, `bar`, `dock`, `wallpaper`,
 
 En Plasma conviene lanzar las capturas desde Elaren (`call screenshot …`): así
 primero cierra los popups y después abre Spectacle, que si no los congela en
-la foto. En Hyprland las capturas usan `grim`/`slurp` y se guardan en
-`$XDG_PICTURES_DIR/Capturas` (o `~/Imágenes/Capturas`). También podés abrir la
+la foto. En Hyprland Elaren captura por su cuenta: congela la pantalla, en
+modo región elegís arrastrando (Esc o clic derecho cancelan) y guarda en
+`$XDG_PICTURES_DIR/Capturas` (o `~/Imágenes/Capturas`). Pantalla completa con
+varios monitores guarda un archivo por monitor. Con `wl-copy` instalado también
+queda en el portapapeles. También podés abrir la
 pestaña **Captura** de la isla para elegir región, pantalla completa, ventana
 activa o monitor.
 

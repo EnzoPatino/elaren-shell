@@ -4,6 +4,7 @@ import Quickshell
 import QtQuick
 import "modules/background"
 import "modules/bar"
+import "modules/capture"
 import "modules/desktop"
 import "modules/dock"
 import "modules/launcher"
@@ -32,6 +33,14 @@ ShellRoot {
     // sincronizada la pantalla de bloqueo y para que los colores sigan al
     // fondo de pantalla (Configuración → Apariencia).
     readonly property list<QtObject> eagerServices: [GameMode, LockScreen, SessionLock, BarControl, WallpaperColors]
+
+    // Capturador de pantalla de Hyprland (services/ScreenCapture.qml): una
+    // ventana por pantalla que interviene, solo mientras se captura.
+    Variants {
+        model: ScreenCapture.active ? ScreenCapture.screens : []
+
+        CaptureWindow {}
+    }
 
     // Carrusel de fondos (call wallpapers toggle): solo existe abierto. Va en
     // la pantalla enfocada si el compositor la informa (Hyprland); si no, en

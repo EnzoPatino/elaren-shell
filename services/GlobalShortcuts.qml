@@ -87,7 +87,7 @@ Scope {
 
     function beginCapture(id: string): void {
         capturingId = id;
-        hyprlandMessage = "Presioná una combinación con al menos un modificador; Esc cancela.";
+        hyprlandMessage = "Presioná la combinación (con Super, Ctrl, Alt o Shift; Impr Pant, Pausa y F1–F35 pueden ir solas). Esc cancela.";
     }
 
     function cancelCapture(): void {
@@ -146,8 +146,10 @@ Scope {
             hyprlandMessage = "Esa tecla todavía no se puede asignar.";
             return;
         }
-        if (keys.length === 0) {
-            hyprlandMessage = "Usá al menos una tecla modificadora, como Super o Ctrl.";
+        // Impr Pant, Pausa y las F se pueden usar solas; el resto pisaría la
+        // escritura normal.
+        if (keys.length === 0 && !/^(PRINT|PAUSE|F\d+)$/.test(pressed)) {
+            hyprlandMessage = "Usá al menos una tecla modificadora, como Super o Ctrl (Impr Pant, Pausa y F1–F35 pueden ir solas).";
             return;
         }
         keys.push(pressed);

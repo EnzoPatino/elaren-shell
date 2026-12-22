@@ -33,7 +33,9 @@ Singleton {
     readonly property var commands: ({
         lock: ["loginctl", "lock-session"],
         suspend: ["systemctl", "suspend"],
-        logout: Compositor.hyprland ? ["hyprctl", "dispatch", "exit"]
+        // Con hyprland.lua `dispatch exit` no existe: se prueba la forma de
+        // Lua solo si la de siempre falla (salir corta todo igual).
+        logout: Compositor.hyprland ? ["sh", "-c", "hyprctl dispatch exit | grep -qx ok || hyprctl dispatch 'hl.dsp.exit()'"]
             : ["qdbus6", "org.kde.Shutdown", "/Shutdown", "org.kde.Shutdown.logout"],
         reboot: ["systemctl", "reboot"],
         poweroff: ["systemctl", "poweroff"]

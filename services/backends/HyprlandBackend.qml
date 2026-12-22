@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
 import "../../config"
+import ".."
 
 // Ventanas y espacios de trabajo de Hyprland, con la misma forma que los de
 // services/KWin.qml. No es un singleton a propósito: services/Compositor.qml
@@ -75,16 +76,24 @@ Scope {
         return titles;
     }
 
-    // Hyprland no avisa cuándo hay un selector de captura en pantalla: los
-    // popups se ocultan mientras corre scripts/screenshot.sh.
+    // Los popups se ocultan mientras dura la captura (ScreenCapture).
     readonly property bool screenshotOverlay: false
-    // Terminó scripts/screenshot.sh (bien, cancelada o con error).
+    // Terminó la captura (guardada, cancelada o con error).
     signal screenshotSettled()
     // Se recargó hyprland.conf (ver Compositor.configReloaded).
     signal configReloaded()
 
     function target(id: string): string {
         return "address:" + (id.startsWith("0x") ? id : "0x" + id);
+    }
+
+    // Con hyprland.lua (Hyprland 0.55+) `dispatch` recibe Lua (`hl.dsp…`) y
+    // rechaza la sintaxis de siempre. `usingLua` no existe en Quickshell
+    // viejos: ahí queda en false, que es lo correcto para esas versiones.
+    readonly property bool lua: Hyprland.usingLua === true
+
+    function dispatch(legacy: string, luaCode: string): void {
+        Hyprland.dispatch(lua ? luaCode : legacy);
     }
 
     function find(id: string): var {
@@ -97,9 +106,11 @@ Scope {
         // enfocado (aunque haya uno especial abierto encima) antes de enfocarla.
         if (w?.minimized) {
             const workspace = Hyprland.focusedMonitor?.activeWorkspace?.id ?? Number(currentDesktop);
-            Hyprland.dispatch(`movetoworkspace ${workspace > 0 ? workspace : 1},${target(id)}`);
+            const to = workspace > 0 ? workspace : 1;
+            dispatch(`movetoworkspace ${to},${target(id)}`,
+                `hl.dsp.window.move({ workspace = "${to}", window = "${target(id)}" })`);
         }
-        Hyprland.dispatch(`focuswindow ${target(id)}`);
+        dispatch(`focuswindow ${target(id)}`, `hl.dsp.focus({ window = "${target(id)}" })`);
     }
 
     // Una ventana ya minimizada puede seguir figurando como activa (si no
@@ -107,16 +118,17 @@ Scope {
     function toggle(id: string): void {
         const w = find(id);
         if (id === activeWindow && !w?.minimized)
-            Hyprland.dispatch(`movetoworkspacesilent ${minimizedWorkspace},${target(id)}`);
+            dispatch(`movetoworkspacesilent ${minimizedWorkspace},${target(id)}`,
+                `hl.dsp.window.move({ workspace = "${minimizedWorkspace}", window = "${target(id)}", follow = false })`);
         else activate(id);
     }
 
     function close(id: string): void {
-        Hyprland.dispatch(`closewindow ${target(id)}`);
+        dispatch(`closewindow ${target(id)}`, `hl.dsp.window.close({ window = "${target(id)}" })`);
     }
 
     function switchDesktop(id: string): void {
-        Hyprland.dispatch(`workspace ${id}`);
+        dispatch(`workspace ${id}`, `hl.dsp.focus({ workspace = "${id}" })`);
     }
 
     function stepDesktop(step: int): void {
@@ -127,19 +139,36 @@ Scope {
         switchDesktop(desktops[next].id);
     }
 
-    // Modos: region, fullscreen, window, monitor (ver scripts/screenshot.sh).
+    // Modos: region, fullscreen, window, monitor (ver services/ScreenCapture.qml).
     function screenshot(mode: string): void {
-        if (shot.running) return;
-        shot.command = [Quickshell.shellPath("scripts/screenshot.sh"), mode];
-        shot.running = true;
+        if (ScreenCapture.busy || activeWindowProbe.running) return;
+        if (mode === "window") activeWindowProbe.running = true;
+        else ScreenCapture.start(mode, focusedScreen, null);
     }
 
+    Connections {
+        target: ScreenCapture
+        function onFinished(): void { root.screenshotSettled(); }
+    }
+
+    // Posición de la ventana activa en el momento (lastIpcObject puede estar
+    // viejo), pasada a coordenadas de su monitor.
     Process {
-        id: shot
-        stderr: SplitParser {
-            onRead: data => console.warn("screenshot:", data)
+        id: activeWindowProbe
+        command: ["hyprctl", "-j", "activewindow"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let target = null;
+                try {
+                    const w = JSON.parse(text);
+                    const monitor = Hyprland.monitors.values.find(m => m.id === w.monitor);
+                    if (monitor && w.at && w.size)
+                        target = { screen: monitor.name, x: w.at[0] - monitor.x, y: w.at[1] - monitor.y,
+                            width: w.size[0], height: w.size[1] };
+                } catch (e) {}
+                ScreenCapture.start("window", root.focusedScreen, target);
+            }
         }
-        onExited: root.screenshotSettled()
     }
 
     // `class` y `pinned` vienen de lastIpcObject, que se llena al refrescar.

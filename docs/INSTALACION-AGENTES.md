@@ -109,7 +109,7 @@ fc-list | grep -i "material symbols rounded"
 
 ```bash
 command -v hyprctl busctl gdbus systemd-inhibit
-command -v grim slurp wl-copy notify-send   # opcionales: capturas y avisos
+command -v wl-copy notify-send   # opcionales: copiar capturas y avisos
 ```
 
 Quickshell tiene que traer los módulos de Hyprland, PAM y bloqueo de sesión.
@@ -264,9 +264,12 @@ grep -rn "source" ~/.config/hypr/hyprland.conf    # la config puede estar repart
 
 - Si ya hay un bloque `misc { … }`, agregá la línea adentro de ese bloque.
 - Con la configuración en Lua (`hyprland.lua`), el atajo del gestor de wallpapers es
-  `create_bind("SUPER + W", hl.dsp.exec_cmd("qs ipc -p <ruta>/shell.qml call wallpapers toggle"))`.
+  `hl.bind("SUPER + W", hl.dsp.exec_cmd("qs ipc -p <ruta>/shell.qml call wallpapers toggle"))`.
+- Los atajos también se pueden asignar desde Configuración → Atajos (sirve con
+  `.conf` y con `.lua`). Una combinación que ya está en la config de Hyprland
+  no se puede asignar ahí: dejala en un solo lugar.
   `bar open|toggle <pestaña>` sirve para cualquier pestaña de la isla
-  (home, capture, music, system, tray, calendar, wallpaper); `bar close` la cierra.
+  (home, capture, music, system, tray, calendar); `bar close` la cierra.
 - Si ya hay `bind` para esas teclas (con `wpctl` o `brightnessctl`),
   comentalos: si no, cada tecla actúa dos veces.
 - Si hay `exec-once` de otra barra (waybar, eww, otra shell de Quickshell),

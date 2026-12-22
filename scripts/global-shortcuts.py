@@ -14,6 +14,7 @@ del app id que xdg-desktop-portal le asigne a Elaren, y si no coincide con
 
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -77,10 +78,13 @@ def set_actions(actions):
 
 def trigger_parts(trigger):
     parts = [part.strip().upper() for part in trigger.split("+") if part.strip()]
-    if len(parts) < 2:
-        raise ValueError("La combinación necesita una tecla y al menos un modificador")
+    if not parts:
+        raise ValueError("La combinación está vacía")
     modifiers = parts[:-1]
     key = parts[-1]
+    # Impr Pant, Pausa y las F pueden ir solas; el resto necesita modificador.
+    if not modifiers and not re.fullmatch(r"PRINT|PAUSE|F\d+", key):
+        raise ValueError("La combinación necesita una tecla y al menos un modificador")
     if any(modifier not in {"SUPER", "CTRL", "ALT", "SHIFT"} for modifier in modifiers):
         raise ValueError("Modificador no compatible con Hyprland")
     if len(set(modifiers)) != len(modifiers):
@@ -137,23 +141,32 @@ def apply_hyprland_bindings(bindings, command_prefix=""):
 
     desired = []
     used = set()
+    errors = []
     known_ids = {shortcut_id for shortcut_id, _description, _trigger in SHORTCUTS}
+    # Una combinación mal guardada se saltea y se avisa: no frena a las demás.
     for binding in bindings:
-        if not isinstance(binding, list) or len(binding) != 2:
-            raise ValueError("Un atajo de Hyprland tiene datos incompletos")
-        shortcut_id, trigger = binding
-        if not isinstance(shortcut_id, str) or not isinstance(trigger, str):
-            raise ValueError("Un atajo de Hyprland tiene datos inválidos")
-        if not shortcut_id.replace("-", "").isalnum():
-            raise ValueError(f"Identificador de atajo inválido: {shortcut_id}")
-        if known_ids and shortcut_id not in known_ids:
-            raise ValueError(f"La acción de Elaren no está registrada: {shortcut_id}")
-        modifiers, key = trigger_parts(trigger)
-        # Orden fijo: hl.unbind compara el texto de la combinación.
-        modifiers = [name for name in MODIFIER_MASKS if name in modifiers]
-        chord = (tuple(sorted(modifiers)), key)
-        if chord in used:
-            raise ValueError(f"La combinación {trigger} está asignada más de una vez")
+        try:
+            if not isinstance(binding, list) or len(binding) != 2:
+                raise ValueError("Un atajo de Hyprland tiene datos incompletos")
+            shortcut_id, trigger = binding
+            if not isinstance(shortcut_id, str) or not isinstance(trigger, str):
+                raise ValueError("Un atajo de Hyprland tiene datos inválidos")
+            if not shortcut_id.replace("-", "").isalnum():
+                raise ValueError(f"Identificador de atajo inválido: {shortcut_id}")
+            if known_ids and shortcut_id not in known_ids:
+                raise ValueError(f"La acción de Elaren no está registrada: {shortcut_id}")
+            try:
+                modifiers, key = trigger_parts(trigger)
+            except ValueError as error:
+                raise ValueError(f"{trigger}: {error}") from None
+            # Orden fijo: hl.unbind compara el texto de la combinación.
+            modifiers = [name for name in MODIFIER_MASKS if name in modifiers]
+            chord = (tuple(sorted(modifiers)), key)
+            if chord in used:
+                raise ValueError(f"La combinación {trigger} está asignada más de una vez")
+        except ValueError as error:
+            errors.append(f"No asigné un atajo: {error}.")
+            continue
         used.add(chord)
         desired.append((shortcut_id, modifiers, key, chord))
 
@@ -202,7 +215,6 @@ def apply_hyprland_bindings(bindings, command_prefix=""):
             dispatcher == "exec" and HYPRLAND_MARKER in arg + " ")
 
     managed = [bind for bind in current if is_managed(bind)]
-    errors = []
     lua = hyprland_uses_lua()
 
     # Retirar solo combinaciones que Hyprland identifica como atajos de Elaren.

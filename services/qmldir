@@ -29,3 +29,4 @@ singleton WallpaperColors 1.0 WallpaperColors.qml
 singleton WidgetEditor 1.0 WidgetEditor.qml
 singleton PhotoFrame 1.0 PhotoFrame.qml
 singleton WallpaperCarousel 1.0 WallpaperCarousel.qml
+singleton ScreenCapture 1.0 ScreenCapture.qml
