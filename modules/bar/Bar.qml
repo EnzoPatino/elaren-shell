@@ -93,17 +93,11 @@ PanelWindow {
         opennessAnim.easing.bezierCurve = islandOpen ? Theme.anim.expressive : Theme.anim.emphasizedAccel;
         opennessAnim.duration = islandOpen ? Theme.anim.slow : Theme.anim.normal;
         openness = islandOpen ? 1 : 0;
-        if (islandOpen) {
-            islandBox.forceActiveFocus();
-            // Reabierta mientras se cerraba: la vista sigue cargada y no
-            // vuelve a pedir el foco sola. Después de este ciclo: el binding
-            // `focus` de islandBox se evalúa luego y se lo volvería a quitar.
-            Qt.callLater(island.focusView);
-        }
+        if (islandOpen) islandBox.forceActiveFocus();
     }
     Behavior on openness { Anim { id: opennessAnim } }
 
-    // Atajo de teclado (`qs ipc … call bar toggle wallpaper`): solo responde
+    // Atajo de teclado (`qs ipc … call bar toggle <pestaña>`): solo responde
     // la barra de la pantalla enfocada. Si el compositor no la informa, la
     // primera pantalla.
     Connections {

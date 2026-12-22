@@ -1,10 +1,10 @@
 // ┌─ NO TOCAR ───────────────────────────────────────────────────────────┐
-// │ Gestor de fondos del entorno Hyprland: Elaren dibuja el fondo y la   │
-// │ pestaña Fondos de la isla lo cambia. Funciona y está terminado: no   │
-// │ lo cambies, ni lo reemplaces ni lo "simplifiques" sin que el autor   │
-// │ lo pida explícitamente.                                              │
-// │ Archivos: services/Wallpaper.qml, modules/background/Background.qml  │
-// │ y modules/bar/WallpaperView.qml.                                     │
+// │ Gestor de fondos del entorno Hyprland: Elaren dibuja el fondo y el   │
+// │ gestor de wallpapers (carrusel) lo cambia. Funciona y está           │
+// │ terminado: no lo cambies, ni lo reemplaces ni lo "simplifiques" sin  │
+// │ que el autor lo pida explícitamente.                                 │
+// │ Archivos: services/Wallpaper.qml, modules/background/Background.qml, │
+// │ services/WallpaperCarousel.qml y modules/wallpaper/.                 │
 // └──────────────────────────────────────────────────────────────────────┘
 
 pragma Singleton
@@ -209,13 +209,13 @@ Singleton {
     }
     Component.onCompleted: resolve()
 
-    // Elegir un fondo (Configuración o la pestaña Fondos) cambia Config.wallpaper.
+    // Elegir un fondo (Configuración o el gestor de wallpapers) cambia Config.wallpaper.
     Connections {
         target: Config
         function onWallpaperChanged(): void { root.resolve(); }
     }
 
-    // ── Elegir fondo (pestaña Fondos de la isla) ─────────────────────────
+    // ── Elegir fondo (gestor de wallpapers) ──────────────────────────────
     // Carpeta con las imágenes para elegir: la de Configuración → Fondo o,
     // si está vacía, <Imágenes>/Wallpapers (xdg-user-dir, así vale igual con
     // la carpeta en español o en inglés).
@@ -460,22 +460,15 @@ Singleton {
         }
     }
 
-    // ── Carpetas para la pestaña Fondos ──────────────────────────────────
-    // Se navega carpeta por carpeta: cada una muestra sus subcarpetas y sus
-    // propios fondos, sin mezclar lo de adentro. Raíces: la carpeta de
-    // Configuración → Fondo y, con skwd-wall, las de su biblioteca.
+    // ── Carpetas del gestor de wallpapers ────────────────────────────────
+    // Raíces: la carpeta de Configuración → Fondo y, con skwd-wall, las de
+    // su biblioteca.
     property list<string> skwdFolders: []
     readonly property list<string> roots: {
         const all = [folder];
         for (const f of skwdFolders) if (!all.includes(f)) all.push(f);
         return all;
     }
-    // "" = la raíz (las carpetas raíz o, si hay una sola, esa misma).
-    property string browseDir: ""
-    // Entradas: { path, name, kind: "folder" | "image" | "video" | "scene", count, cover }
-    property var entries: []
-    property bool browsing: false
-    readonly property bool atRoot: browseDir === "" || (roots.length === 1 && browseDir === roots[0])
 
     FileView {
         path: root.viaSkwd ? `${Quickshell.env("HOME")}/.config/skwd-wall-v2/config.json` : ""
@@ -515,111 +508,6 @@ Singleton {
             return thumb;
         }
         return path;
-    }
-
-    function browse(dir: string): void {
-        if (dir === "" && roots.length === 1) dir = roots[0];
-        browseDir = dir;
-        if (dir === "") {
-            listRoots();
-            return;
-        }
-        if (dir === "@scenes") {
-            // Un find corriendo o en cola ya no sirve.
-            lister.wantCommand = [];
-            lister.running = false;
-            browsing = false;
-            entries = skwdScenes.map(p => ({ path: p, name: baseName(p), kind: "scene", count: 0, cover: "" }))
-                .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-            return;
-        }
-        // Un nivel de fondos y, de cada subcarpeta, sus fondos directos (para
-        // la cantidad y la tapa). Sin entrar más hondo ni a carpetas ocultas.
-        startLister(dir, ["find", "-L", dir, "-mindepth", "1", "-maxdepth", "2",
-            "-name", ".*", "-prune", "-o", "-printf", "%y\t%d\t%p\n"]);
-    }
-
-    // Un solo `find` por vez: si hay otro corriendo se lo corta y el pedido
-    // nuevo arranca recién cuando termina (onExited). Así la salida tardía
-    // del anterior no se toma como la de la carpeta nueva.
-    function startLister(dir: string, command: var): void {
-        browsing = true;
-        lister.wantDir = dir;
-        lister.wantCommand = command;
-        if (lister.running) lister.running = false;
-        else launchLister();
-    }
-
-    function launchLister(): void {
-        if (lister.wantCommand.length === 0) return;
-        lister.dir = lister.wantDir;
-        lister.command = lister.wantCommand;
-        lister.wantCommand = [];
-        lister.running = true;
-    }
-
-    function up(): void {
-        if (atRoot) return;
-        if (browseDir === "@scenes" || roots.includes(browseDir)) {
-            browse("");
-            return;
-        }
-        browse(browseDir.slice(0, browseDir.lastIndexOf("/")));
-    }
-
-    // Las raíces como carpetas, con la cantidad y la tapa de sus fondos directos.
-    function listRoots(): void {
-        startLister("", ["find", "-L", ...roots, "-mindepth", "1", "-maxdepth", "1",
-            "-name", ".*", "-prune", "-o", "-type", "f", "-printf", "f\t2\t%p\n"]);
-    }
-
-    Process {
-        id: lister
-
-        // Carpeta del `find` que corre ahora.
-        property string dir: ""
-        // Pedido que espera a que termine el anterior.
-        property string wantDir: ""
-        property var wantCommand: []
-
-        onExited: Qt.callLater(() => {
-            if (!running) root.launchLister();
-        })
-
-        stdout: StdioCollector {
-            onStreamFinished: {
-                // Respuesta de una carpeta que ya no es la abierta, o cortada
-                // por un pedido nuevo que espera turno: descartar.
-                if (lister.dir !== root.browseDir || lister.wantCommand.length > 0) return;
-                const folders = {};
-                const files = [];
-                if (lister.dir === "")
-                    for (const r of root.roots) folders[r] = { path: r, name: root.baseName(r), kind: "folder", count: 0, cover: "" };
-                for (const line of text.split("\n")) {
-                    const [type, depth, path] = line.split("\t");
-                    if (!path) continue;
-                    if (depth === "1") {
-                        if (type === "d") folders[path] = { path, name: root.baseName(path), kind: "folder", count: 0, cover: "" };
-                        else if (type === "f" && root.kindOf(path)) files.push({ path, name: root.baseName(path), kind: root.kindOf(path), count: 0, cover: "" });
-                    } else if (type === "f" && root.kindOf(path)) {
-                        const parent = folders[path.slice(0, path.lastIndexOf("/"))];
-                        if (!parent) continue;
-                        parent.count++;
-                        if (!parent.cover || path < parent.coverPath) {
-                            parent.coverPath = path;
-                            parent.cover = root.thumbFor(path);
-                        }
-                    }
-                }
-                const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true });
-                const list = lister.dir === "" ? Object.values(folders) : Object.values(folders).sort(byName);
-                if (lister.dir === "" && root.skwdScenes.length > 0)
-                    list.push({ path: "@scenes", name: "Escenas de Wallpaper Engine", kind: "folder",
-                        count: root.skwdScenes.length, cover: root.skwdIndex[root.skwdScenes[0]].thumb });
-                root.entries = list.concat(files.sort(byName));
-                root.browsing = false;
-            }
-        }
     }
 
     // Miniaturas de videos propios: un cuadro a 480 px con ffmpeg, una vez.

@@ -1346,13 +1346,6 @@ PanelWindow {
                     checked: Config.barTabCalendar
                     onToggled: value => Config.barTabCalendar = value
                 }
-                SwitchRow {
-                    icon: "wallpaper"
-                    title: "Fondos"
-                    description: "Atajo: qs ipc … call bar toggle wallpaper"
-                    checked: Config.barTabWallpaper
-                    onToggled: value => Config.barTabWallpaper = value
-                }
             }
 
             ResetButton { section: "bar|hyprlandWorkspaces" }
@@ -1470,7 +1463,7 @@ PanelWindow {
                 TextFieldRow {
                     icon: "folder"
                     title: "Carpeta de fondos"
-                    description: "La que muestra la pestaña Fondos de la isla"
+                    description: "La que muestra el gestor de wallpapers"
                     text: Config.wallpaperDir
                     placeholder: Wallpaper.picturesDir + "/Wallpapers"
                     onCommitted: value => Config.wallpaperDir = value.trim().replace(/^~(?=\/|$)/, Quickshell.env("HOME"))

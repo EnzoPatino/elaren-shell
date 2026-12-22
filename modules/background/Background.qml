@@ -1,10 +1,10 @@
 // ┌─ NO TOCAR ───────────────────────────────────────────────────────────┐
-// │ Gestor de fondos del entorno Hyprland: Elaren dibuja el fondo y la   │
-// │ pestaña Fondos de la isla lo cambia. Funciona y está terminado: no   │
-// │ lo cambies, ni lo reemplaces ni lo "simplifiques" sin que el autor   │
-// │ lo pida explícitamente.                                              │
-// │ Archivos: services/Wallpaper.qml, modules/background/Background.qml  │
-// │ y modules/bar/WallpaperView.qml.                                     │
+// │ Gestor de fondos del entorno Hyprland: Elaren dibuja el fondo y el   │
+// │ gestor de wallpapers (carrusel) lo cambia. Funciona y está           │
+// │ terminado: no lo cambies, ni lo reemplaces ni lo "simplifiques" sin  │
+// │ que el autor lo pida explícitamente.                                 │
+// │ Archivos: services/Wallpaper.qml, modules/background/Background.qml, │
+// │ services/WallpaperCarousel.qml y modules/wallpaper/.                 │
 // └──────────────────────────────────────────────────────────────────────┘
 
 pragma ComponentBehavior: Bound

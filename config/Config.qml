@@ -131,7 +131,6 @@ Singleton {
     property alias barTabSystem: store.barTabSystem
     property alias barTabTray: store.barTabTray
     property alias barTabCalendar: store.barTabCalendar
-    property alias barTabWallpaper: store.barTabWallpaper
 
     // ── Dock ──────────────────────────────────────────────────────────────
     property alias dockEnabled: store.dockEnabled
@@ -173,7 +172,7 @@ Singleton {
     // Transición entre fondos cuando los dibuja Elaren:
     // "fade" | "zoom" | "slide" | "wipe" | "circle" | "random".
     property alias wallpaperTransition: store.wallpaperTransition
-    // Carpeta que muestra la pestaña Fondos de la isla. Vacío = <Imágenes>/Wallpapers.
+    // Carpeta que muestra el gestor de wallpapers. Vacío = <Imágenes>/Wallpapers.
     property alias wallpaperDir: store.wallpaperDir
 
     // Vuelve una sección (o todo, con "") a sus valores por defecto.
@@ -225,7 +224,6 @@ Singleton {
         barTabSystem: true,
         barTabTray: true,
         barTabCalendar: true,
-        barTabWallpaper: true,
         widgetScale: 1.0,
         widgetCards: true,
         widgetClockStyle: "digital",
@@ -339,7 +337,6 @@ Singleton {
             property bool barTabSystem: true
             property bool barTabTray: true
             property bool barTabCalendar: true
-            property bool barTabWallpaper: true
 
             property real widgetScale: 1.0
             property bool widgetCards: true

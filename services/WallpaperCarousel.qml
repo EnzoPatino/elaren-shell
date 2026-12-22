@@ -4,13 +4,12 @@ import Quickshell
 import Quickshell.Io
 
 // Carrusel de fondos: una tira de fondos a pantalla completa para pasar
-// rápido de uno a otro, filtrando por carpeta (las mismas raíces que la
-// pestaña Fondos de la isla: la de Configuración → Fondo y las de skwd-wall).
+// rápido de uno a otro, filtrando por carpeta: la de Configuración → Fondo
+// y las de skwd-wall.
 //
 //   qs ipc -p <ruta>/shell.qml call wallpapers toggle
 //
-// Usa Wallpaper (roots, kindOf, thumbFor, apply) sin cambiar su estado: no
-// llama a Wallpaper.browse(), que movería la carpeta abierta de la isla.
+// Usa Wallpaper (roots, kindOf, thumbFor, apply).
 // Lista con un solo `find` todas las raíces al abrirse; cambiar de carpeta
 // es filtrar en memoria. Cerrado no corre nada.
 Singleton {
