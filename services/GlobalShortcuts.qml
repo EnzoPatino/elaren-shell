@@ -37,6 +37,7 @@ Scope {
                 { id: "bar-music", title: "Abrir Música", icon: "music_note" },
                 { id: "bar-system", title: "Abrir Recursos", icon: "monitoring" },
                 { id: "bar-tray", title: "Abrir Bandeja", icon: "apps" },
+                { id: "bar-weather", title: "Abrir Clima", icon: "partly_cloudy_day" },
                 { id: "bar-calendar", title: "Abrir Calendario", icon: "calendar_month" },
                 { id: "wallpapers", title: "Abrir Gestor de wallpapers", icon: "wallpaper", preferredTrigger: "LOGO+w" },
                 { id: "settings", title: "Abrir Configuración", icon: "settings", preferredTrigger: "LOGO+comma" },
@@ -279,6 +280,7 @@ Scope {
         case "bar-music": BarControl.openRequested("music", false); break;
         case "bar-system": BarControl.openRequested("system", false); break;
         case "bar-tray": BarControl.openRequested("tray", false); break;
+        case "bar-weather": BarControl.openRequested("weather", false); break;
         case "bar-calendar": BarControl.openRequested("calendar", false); break;
         case "bar-close": BarControl.closeRequested(); break;
         case "widgets-edit": WidgetEditor.toggle(); break;

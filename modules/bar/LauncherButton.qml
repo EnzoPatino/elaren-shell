@@ -11,6 +11,7 @@ Rectangle {
     id: root
 
     property bool revealed: true
+    property string screenName
     readonly property bool active: AppLauncher.open
 
     implicitWidth: content.implicitWidth + 20
@@ -108,6 +109,6 @@ Rectangle {
         onContainsMouseChanged: if (containsMouse && Theme.anim.scale > 0) shineAnim.restart()
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         // Clic izquierdo: lanzador. Clic derecho: Configuración.
-        onClicked: event => event.button === Qt.RightButton ? Settings.toggle() : AppLauncher.toggle()
+        onClicked: event => event.button === Qt.RightButton ? Settings.toggle() : AppLauncher.toggle(root.screenName)
     }
 }

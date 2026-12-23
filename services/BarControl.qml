@@ -7,7 +7,8 @@ import Quickshell.Io
 //   qs ipc -p <ruta>/shell.qml call bar toggle music
 //   qs ipc -p <ruta>/shell.qml call bar open calendar
 //   qs ipc -p <ruta>/shell.qml call bar close
-// Pestañas: home, capture, music, system, tray, calendar. Hay una
+// Pestañas: home, capture, music, weather, system, tray, calendar; sin
+// nombre, la primera. Hay una
 // barra por pantalla: cada una escucha estas señales y solo responde la de la
 // pantalla enfocada (modules/bar/Bar.qml).
 Singleton {
@@ -20,8 +21,8 @@ Singleton {
     IpcHandler {
         target: "bar"
 
-        function open(tab: string): void { root.openRequested(tab || "home", false); }
-        function toggle(tab: string): void { root.openRequested(tab || "home", true); }
+        function open(tab: string): void { root.openRequested(tab, false); }
+        function toggle(tab: string): void { root.openRequested(tab, true); }
         function close(): void { root.closeRequested(); }
     }
 }

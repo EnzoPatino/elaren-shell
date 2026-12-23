@@ -58,6 +58,8 @@ Singleton {
     // "digital" | "analog" | "words" | "sun"
     property alias widgetClockStyle: store.widgetClockStyle
     property alias widgetClockSeconds: store.widgetClockSeconds
+    // "classic" | "seal" | "horizon" | "curve"
+    property alias widgetWeatherStyle: store.widgetWeatherStyle
     // Ciudad para el clima (Open-Meteo). Vacío = sin clima.
     property alias weatherCity: store.weatherCity
     property alias widgetClockEnabled: store.widgetClockEnabled
@@ -72,6 +74,11 @@ Singleton {
     // Qué muestra la tarjeta de música: "player" (portada y controles) |
     // "lyrics" (solo la letra sincronizada, si LRCLIB la tiene)
     property alias widgetMediaMode: store.widgetMediaMode
+    // "rings" | "shapes" | "character" | "pulse" | "cores"
+    property alias widgetSystemStyle: store.widgetSystemStyle
+    property alias widgetSystemNet: store.widgetSystemNet
+    property alias widgetSystemUptime: store.widgetSystemUptime
+    property alias widgetSystemProcess: store.widgetSystemProcess
     property alias widgetSystemEnabled: store.widgetSystemEnabled
     property alias widgetSystemX: store.widgetSystemX
     property alias widgetSystemY: store.widgetSystemY
@@ -101,6 +108,8 @@ Singleton {
     property alias barPosition: store.barPosition
     // Se esconde cuando no se usa; aparece al llevar el ratón al borde.
     property alias barAutoHide: store.barAutoHide
+    // Pegada al borde de la pantalla, sin aspecto flotante.
+    property alias barDocked: store.barDocked
     // Tamaño de la barra y su contenido (1 = el tamaño compacto original).
     property alias barScale: store.barScale
     property alias barShowWorkspaces: store.barShowWorkspaces
@@ -127,12 +136,30 @@ Singleton {
     property alias barAvatarFollow: store.barAvatarFollow
     // Al abrir la isla: volver a la última pestaña en vez de Inicio
     property alias barIslandRemember: store.barIslandRemember
+    // Avisos de la isla (services/IslandNotices). Estilo: "stretch" | "avatar"
+    property alias barNotices: store.barNotices
+    property alias barNoticeStyle: store.barNoticeStyle
+    property alias barNoticeVolume: store.barNoticeVolume
+    property alias barNoticeBrightness: store.barNoticeBrightness
+    property alias barNoticeTrack: store.barNoticeTrack
+    property alias barNoticeBattery: store.barNoticeBattery
+    property alias barNoticeModes: store.barNoticeModes
+    // Orden de las pestañas (ids de services/IslandTabs). Vacío = el de fábrica.
+    property alias barTabOrder: store.barTabOrder
+    property alias barTabHome: store.barTabHome
+    property alias barTabCapture: store.barTabCapture
+    property alias barTabWeather: store.barTabWeather
     property alias barTabMusic: store.barTabMusic
     property alias barTabSystem: store.barTabSystem
     property alias barTabTray: store.barTabTray
     property alias barTabCalendar: store.barTabCalendar
 
     // ── Dock ──────────────────────────────────────────────────────────────
+    // Lanzador: "panel" | "bar" (compacta, al medio) | "drawer" (Gota, sale de
+    // la barra) | "pills" (piezas sueltas al lado de la barra)
+    property alias launcherStyle: store.launcherStyle
+    property alias launcherWeb: store.launcherWeb
+    property alias launcherWebSearch: store.launcherWebSearch
     property alias dockEnabled: store.dockEnabled
     // Se esconde cuando el ratón no está encima; aparece al tocar el borde inferior.
     property alias dockAutoHide: store.dockAutoHide
@@ -202,6 +229,7 @@ Singleton {
         barShowWorkspaces: true,
         barPosition: "top",
         barAutoHide: false,
+        barDocked: false,
         barScale: 1.15,
         barWorkspaceStyle: "numbers",
         hyprlandWorkspaces: 5,
@@ -220,6 +248,17 @@ Singleton {
         barShowAvatar: true,
         barAvatarFollow: true,
         barIslandRemember: false,
+        barNotices: true,
+        barNoticeStyle: "stretch",
+        barNoticeVolume: true,
+        barNoticeBrightness: true,
+        barNoticeTrack: true,
+        barNoticeBattery: true,
+        barNoticeModes: true,
+        barTabOrder: [],
+        barTabHome: true,
+        barTabCapture: true,
+        barTabWeather: true,
         barTabMusic: true,
         barTabSystem: true,
         barTabTray: true,
@@ -238,12 +277,17 @@ Singleton {
         widgetMediaX: 0.03,
         widgetMediaY: 0.72,
         widgetMediaMode: "player",
+        widgetSystemStyle: "rings",
+        widgetSystemNet: true,
+        widgetSystemUptime: true,
+        widgetSystemProcess: true,
         widgetSystemEnabled: false,
         widgetSystemX: 0.97,
         widgetSystemY: 0.45,
         widgetWeatherEnabled: false,
         widgetWeatherX: 0.97,
         widgetWeatherY: 0.05,
+        widgetWeatherStyle: "classic",
         widgetPhotoEnabled: false,
         widgetPhotoX: 0.5,
         widgetPhotoY: 0.3,
@@ -257,6 +301,9 @@ Singleton {
         widgetWeatherScale: 1.0,
         widgetPhotoScale: 1.0,
         weatherCity: "",
+        launcherStyle: "panel",
+        launcherWeb: true,
+        launcherWebSearch: "duckduckgo",
         dockEnabled: true,
         dockAutoHide: true,
         dockIconSize: 44,
@@ -280,14 +327,23 @@ Singleton {
         onExited: settingsFile.path = root.file
     }
 
+    Timer {
+        id: saver
+        interval: 60
+        onTriggered: settingsFile.writeAdapter()
+    }
+
     FileView {
         id: settingsFile
 
         printErrors: false
         watchChanges: true
-        onFileChanged: reload()
-        // Cada cambio desde el panel se escribe al instante.
-        onAdapterUpdated: writeAdapter()
+        // Con un guardado pendiente, lo del disco es más viejo que lo que hay
+        // en memoria: releerlo desharía el cambio.
+        onFileChanged: if (!saver.running) reload()
+        // Los cambios que llegan juntos ("Restablecer", por ejemplo) se
+        // escriben una sola vez.
+        onAdapterUpdated: saver.restart()
         // Primera vez: crea el archivo con los valores por defecto.
         onLoadFailed: error => { if (error === FileViewError.FileNotFound) writeAdapter(); }
 
@@ -315,6 +371,7 @@ Singleton {
             property bool barShowWorkspaces: true
             property string barPosition: "top"
             property bool barAutoHide: false
+            property bool barDocked: false
             property real barScale: 1.15
             property string barWorkspaceStyle: "numbers"
             property int hyprlandWorkspaces: 5
@@ -333,6 +390,17 @@ Singleton {
             property bool barShowAvatar: true
             property bool barAvatarFollow: true
             property bool barIslandRemember: false
+            property bool barNotices: true
+            property string barNoticeStyle: "stretch"
+            property bool barNoticeVolume: true
+            property bool barNoticeBrightness: true
+            property bool barNoticeTrack: true
+            property bool barNoticeBattery: true
+            property bool barNoticeModes: true
+            property list<string> barTabOrder: []
+            property bool barTabHome: true
+            property bool barTabCapture: true
+            property bool barTabWeather: true
             property bool barTabMusic: true
             property bool barTabSystem: true
             property bool barTabTray: true
@@ -353,12 +421,17 @@ Singleton {
             property real widgetMediaX: 0.03
             property real widgetMediaY: 0.72
             property string widgetMediaMode: "player"
+            property string widgetSystemStyle: "rings"
+            property bool widgetSystemNet: true
+            property bool widgetSystemUptime: true
+            property bool widgetSystemProcess: true
             property bool widgetSystemEnabled: false
             property real widgetSystemX: 0.97
             property real widgetSystemY: 0.45
             property bool widgetWeatherEnabled: false
             property real widgetWeatherX: 0.97
             property real widgetWeatherY: 0.05
+            property string widgetWeatherStyle: "classic"
             property bool widgetPhotoEnabled: false
             property real widgetPhotoX: 0.5
             property real widgetPhotoY: 0.3
@@ -372,6 +445,9 @@ Singleton {
             property real widgetWeatherScale: 1.0
             property real widgetPhotoScale: 1.0
 
+            property string launcherStyle: "panel"
+            property bool launcherWeb: true
+            property string launcherWebSearch: "duckduckgo"
             property bool dockEnabled: true
             property bool dockAutoHide: true
             property int dockIconSize: 44

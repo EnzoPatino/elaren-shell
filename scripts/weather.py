@@ -2,7 +2,8 @@
 """Clima actual y pronóstico corto desde Open-Meteo (https://open-meteo.com).
 
 Uso: weather.py <ciudad>
-Salida (una línea JSON): {"place", "current": {...}, "daily": [...]} o {"error": "..."}
+Salida (una línea JSON): {"place", "current": {...}, "hourly": [...], "daily": [...]}
+o {"error": "..."}. Las horas van en segundos Unix y, en "hour", en hora de la ciudad.
 Solo se envía el nombre de la ciudad (para ubicarla) y sus coordenadas.
 """
 
@@ -10,6 +11,7 @@ import json
 import sys
 import urllib.parse
 import urllib.request
+from datetime import datetime, timedelta, timezone
 
 UA = {"User-Agent": "Elaren shell (https://github.com/EnzoPatino/elaren-shell)"}
 
@@ -36,12 +38,22 @@ def main():
             "latitude": place["latitude"],
             "longitude": place["longitude"],
             "current": "temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m,is_day",
-            "daily": "weather_code,temperature_2m_max,temperature_2m_min",
+            "hourly": "temperature_2m,precipitation_probability",
+            # 12 horas: 3 que pasaron, la actual y 8 por venir
+            "past_hours": 3,
+            "forecast_hours": 9,
+            "daily": "weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset",
             "timezone": "auto",
             "forecast_days": 4,
         })
         cur = data["current"]
         daily = data["daily"]
+        hourly = data["hourly"]
+        zone = timezone(timedelta(seconds=data["utc_offset_seconds"]))
+
+        def epoch(iso):
+            return int(datetime.fromisoformat(iso).replace(tzinfo=zone).timestamp())
+
         print(json.dumps({
             "place": place.get("name", city),
             "country": place.get("country", ""),
@@ -52,7 +64,15 @@ def main():
                 "wind": cur["wind_speed_10m"],
                 "humidity": cur["relative_humidity_2m"],
                 "day": bool(cur["is_day"]),
+                "sunrise": epoch(daily["sunrise"][0]),
+                "sunset": epoch(daily["sunset"][0]),
             },
+            "hourly": [
+                {"time": epoch(t), "hour": t[11:13], "temp": temp, "rain": rain or 0}
+                for t, temp, rain in zip(hourly["time"], hourly["temperature_2m"],
+                                         hourly["precipitation_probability"])
+                if temp is not None
+            ],
             "daily": [
                 {"date": d, "code": c, "max": hi, "min": lo}
                 for d, c, hi, lo in zip(daily["time"], daily["weather_code"],

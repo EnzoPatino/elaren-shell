@@ -19,6 +19,10 @@ import "../theme"
 // - `idle`: respira y se balancea (solo donde se ve grande: en la barra no,
 //   para no redibujarla todo el tiempo).
 // - Gestos con `play("spin" | "nod" | "bounce")`.
+// Gesto de la cara (`mood`, con `level` entre 0 y 1): "volume" (abre la boca),
+// "mute" (boca cerrada con cierre), "brightness" (entrecierra los ojos),
+// "music" (auriculares), "happy", "tired", "sleep" (dormido), "focus" (cejas
+// fruncidas) y "hot" (acalorado). Vacío: la cara de siempre.
 // Cuando no hay nada que animar, el bucle de cuadros se detiene.
 Item {
     id: root
@@ -28,6 +32,17 @@ Item {
     property real lookY: 0
     property bool animated: true
     property bool idle: false
+    property string mood: ""
+    property real level: 0
+
+    // Con mucho volumen o mucho brillo aprieta los ojos (> <).
+    readonly property color skin: mood === "hot" ? Qt.tint(traits.color, Qt.alpha("#f2405f", 0.55)) : traits.color
+    readonly property string eyeStyle: mood === "sleep" ? "closed" : mood === "hot" ? "squeeze"
+        : mood === "music" || mood === "happy" ? "arc"
+        : (mood === "volume" || mood === "brightness") && level > 0.8 ? "squeeze" : "open"
+    readonly property real eyeOpen: mood === "brightness" ? Math.min(1, 0.35 + level) : mood === "tired" ? 0.35 : 1
+    readonly property string mouthStyle: ({ volume: "open", mute: "zip", music: "curve", happy: "smile", tired: "flat",
+        sleep: "curve", focus: "flat", hot: "tongue" })[mood] ?? traits.mouth
 
     implicitWidth: 64
     implicitHeight: 64
@@ -341,7 +356,7 @@ Item {
         preferredRendererType: Shape.CurveRenderer
 
         ShapePath {
-            fillColor: root.traits.color
+            fillColor: root.skin
             strokeColor: root.traits.outline
             strokeWidth: root.stroke
             joinStyle: ShapePath.RoundJoin
@@ -399,13 +414,55 @@ Item {
             id: eye
             required property var modelData
             required property int index
-            visible: modelData.visible
+            visible: modelData.visible && root.eyeStyle === "open"
             width: root.frame.k * root.traits.eyeW * modelData.w * modelData.fx
-            height: Math.max(1, root.frame.k * root.traits.eyeH * modelData.w * modelData.fy * root.blink)
+            height: Math.max(1, root.frame.k * root.traits.eyeH * modelData.w * modelData.fy * root.blink * root.eyeOpen)
             x: modelData.x - width / 2
             y: modelData.y - height / 2
             radius: root.traits.eyeRound ? Math.min(width, height) / 2 : Math.min(width, height) * 0.3
             rotation: index === 0 ? root.traits.eyeTilt : -root.traits.eyeTilt
+            color: root.traits.eyeColor
+        }
+    }
+
+    // Ojos de gesto: arquitos contentos (^ ^), dormidos o apretados (> <).
+    Shape {
+        anchors.fill: parent
+        visible: root.eyeStyle !== "open" && root.frame.eyeL.visible && root.frame.eyeR.visible
+        preferredRendererType: Shape.CurveRenderer
+
+        ShapePath {
+            strokeColor: root.traits.eyeColor
+            strokeWidth: root.stroke * 1.8
+            fillColor: "transparent"
+            capStyle: ShapePath.RoundCap
+            joinStyle: ShapePath.RoundJoin
+            PathSvg {
+                path: {
+                    const w = root.frame.k * 0.14, h = root.frame.k * 0.13;
+                    return [[root.frame.eyeL, 1], [root.frame.eyeR, -1]].map(([e, side]) => root.eyeStyle === "closed"
+                        ? `M ${e.x - w} ${e.y} Q ${e.x} ${e.y + h * 1.2} ${e.x + w} ${e.y}`
+                        : root.eyeStyle === "arc"
+                        ? `M ${e.x - w} ${e.y + h * 0.4} Q ${e.x} ${e.y - h * 1.3} ${e.x + w} ${e.y + h * 0.4}`
+                        : `M ${e.x - side * w} ${e.y - h} L ${e.x + side * w * 0.6} ${e.y} L ${e.x - side * w} ${e.y + h}`).join(" ");
+                }
+            }
+        }
+    }
+
+    // Cejas de concentración
+    Repeater {
+        model: root.mood === "focus" ? [root.frame.eyeL, root.frame.eyeR] : []
+        Rectangle {
+            required property var modelData
+            required property int index
+            visible: modelData.visible
+            width: root.frame.k * 0.3 * modelData.fx
+            height: root.stroke * 2
+            radius: height / 2
+            x: modelData.x - width / 2
+            y: modelData.y - root.frame.k * (root.traits.eyeH / 2 + 0.13) - height / 2
+            rotation: index === 0 ? 16 : -16
             color: root.traits.eyeColor
         }
     }
@@ -423,14 +480,14 @@ Item {
 
     Shape {
         anchors.fill: parent
-        visible: root.traits.mouth !== "none" && root.frame.mouthC.visible
+        visible: root.mouthStyle !== "none" && root.frame.mouthC.visible
         preferredRendererType: Shape.CurveRenderer
 
         ShapePath {
             readonly property var l: root.frame.mouthL
             readonly property var c: root.frame.mouthC
             readonly property var r: root.frame.mouthR
-            readonly property bool filled: root.traits.mouth === "ellipse" || root.traits.mouth === "smile"
+            readonly property bool filled: ["ellipse", "smile", "open", "tongue"].includes(root.mouthStyle)
 
             strokeColor: filled ? "transparent" : root.traits.eyeColor
             strokeWidth: root.stroke * 1.2
@@ -439,7 +496,20 @@ Item {
             PathSvg {
                 path: {
                     const l = root.frame.mouthL, c = root.frame.mouthC, r = root.frame.mouthR;
-                    switch (root.traits.mouth) {
+                    switch (root.mouthStyle) {
+                    case "open": {
+                        const rx = root.frame.k * (0.07 + 0.13 * root.level) * c.w * c.fx, ry = root.frame.k * (0.03 + 0.2 * root.level) * c.w * c.fy;
+                        return `M ${c.x - rx} ${c.y} a ${rx} ${ry} 0 1 0 ${2 * rx} 0 a ${rx} ${ry} 0 1 0 ${-2 * rx} 0 Z`;
+                    }
+                    case "tongue": {
+                        const rx = root.frame.k * 0.17 * c.w * c.fx, ry = root.frame.k * 0.12 * c.w * c.fy;
+                        return `M ${c.x - rx} ${c.y} a ${rx} ${ry} 0 1 0 ${2 * rx} 0 a ${rx} ${ry} 0 1 0 ${-2 * rx} 0 Z`;
+                    }
+                    case "zip": {
+                        const y = (l.y + c.y) / 2, h = root.frame.k * 0.06;
+                        const teeth = [0.2, 0.4, 0.6, 0.8].map(t => l.x + (r.x - l.x) * t);
+                        return `M ${l.x} ${y} L ${r.x} ${y} ` + teeth.map(x => `M ${x} ${y - h} L ${x} ${y + h}`).join(" ");
+                    }
                     case "ellipse": {
                         const rx = root.frame.k * 0.07 * c.w * c.fx, ry = root.frame.k * 0.09 * c.w * c.fy;
                         return `M ${c.x - rx} ${c.y - ry * 0.4} a ${rx} ${ry} 0 1 0 ${2 * rx} 0 a ${rx} ${ry} 0 1 0 ${-2 * rx} 0 Z`;
@@ -449,6 +519,63 @@ Item {
                     default: return `M ${l.x} ${l.y} Q ${c.x} ${c.y + (c.y - l.y)} ${r.x} ${r.y}`;
                     }
                 }
+            }
+        }
+    }
+
+    // Lengua afuera
+    Rectangle {
+        readonly property var f: root.frame.mouthC
+        visible: root.mouthStyle === "tongue" && f.visible
+        width: root.frame.k * 0.17 * f.w * f.fx
+        height: root.frame.k * 0.2 * f.w * f.fy
+        x: f.x - width / 2
+        y: f.y + height * 0.1
+        radius: width / 2
+        color: "#ff8fab"
+    }
+
+    // Auriculares
+    Item {
+        id: headphones
+
+        readonly property real reach: root.traits.body.a * root.frame.k * 1.12
+        readonly property real cup: root.frame.k * 0.34
+
+        anchors.fill: parent
+        visible: root.mood === "music"
+
+        Shape {
+            anchors.fill: parent
+            preferredRendererType: Shape.CurveRenderer
+
+            ShapePath {
+                strokeColor: Theme.primary
+                strokeWidth: root.frame.k * 0.13
+                fillColor: "transparent"
+                capStyle: ShapePath.RoundCap
+                PathAngleArc {
+                    centerX: root.frame.center.x
+                    centerY: root.frame.center.y
+                    radiusX: headphones.reach
+                    radiusY: root.traits.body.b * root.frame.k * 1.14
+                    startAngle: 180
+                    sweepAngle: 180
+                }
+            }
+        }
+        Repeater {
+            model: [-1, 1]
+            Rectangle {
+                required property int modelData
+                width: headphones.cup
+                height: headphones.cup * 1.7
+                radius: width / 2
+                x: root.frame.center.x + modelData * headphones.reach - width / 2
+                y: root.frame.center.y - height * 0.35
+                color: Theme.primary
+                border.width: root.stroke
+                border.color: Theme.textOnPrimary
             }
         }
     }
@@ -473,7 +600,7 @@ Item {
                 x: modelData.x - width / 2
                 y: modelData.y - height / 2
                 radius: width / 2
-                color: root.traits.color
+                color: root.skin
                 border.width: root.stroke
                 border.color: root.traits.outline
             }
@@ -492,7 +619,7 @@ Item {
                 y: modelData.y - height / 2
                 radius: width / 2
                 rotation: index === 0 ? -10 : 10
-                color: root.traits.color
+                color: root.skin
                 border.width: root.stroke
                 border.color: root.traits.outline
 
@@ -565,7 +692,7 @@ Item {
             y: f.y - height
             radius: width / 2
             rotation: 20
-            color: Qt.darker(root.traits.color, 1.2)
+            color: Qt.darker(root.skin, 1.2)
             border.width: root.stroke
             border.color: root.traits.outline
         }

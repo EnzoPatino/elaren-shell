@@ -106,6 +106,77 @@ Singleton {
     property string gpuTempPath: ""
     property string gpuBusyPath: ""
 
+    // Carga de cada núcleo (0..1) y programa que más usa la CPU (su parte del
+    // total, solo con carga alta). Se miden mientras `detailViewers` > 0.
+    property int detailViewers: 0
+    property list<real> cores: []
+    property var previousCores: []
+    property string topProcess: ""
+    property real topShare: 0
+    property int topWait: 0
+
+    onDetailViewersChanged: if (detailViewers === 0) {
+        cores = [];
+        previousCores = [];
+        topProcess = "";
+        topWait = 0;
+    }
+
+    function parseCores(text: string): void {
+        const next = text.split("\n").filter(l => /^cpu\d/.test(l)).map(line => {
+            const fields = line.trim().split(/\s+/).slice(1).map(Number);
+            return { idle: fields[3] + (fields[4] ?? 0), total: fields.reduce((a, b) => a + b, 0) };
+        });
+        // Al cambiar la cantidad (núcleo apagado) se empieza de nuevo.
+        const comparable = previousCores.length === next.length;
+        cores = next.map((c, i) => {
+            const total = comparable ? c.total - previousCores[i].total : 0;
+            return total > 0 ? Math.max(0, Math.min(1, 1 - (c.idle - previousCores[i].idle) / total)) : 0;
+        });
+        previousCores = next;
+    }
+
+    // Recorrer todos los procesos no es gratis: solo con carga alta, cada
+    // tres muestras y nunca en modo gaming.
+    function updateTop(): void {
+        if (detailViewers === 0 || GameMode.active || cpu < 0.4) {
+            topProcess = "";
+            topWait = 0;
+        } else if (cpu >= 0.5 && --topWait < 0 && !topScan.running) {
+            topWait = 2;
+            topScan.running = true;
+        }
+    }
+
+    // Dos lecturas de /proc separadas por un segundo, sumadas por nombre. El
+    // nombre del ejecutable es más claro que el del proceso ("firefox" en vez
+    // de "Isolated Web Co").
+    Process {
+        id: topScan
+        command: ["sh", "-c", `
+            snap() { head -n1 /proc/stat; cat /proc/[0-9]*/stat 2>/dev/null; echo "$1"; }
+            { snap ---; sleep 1; snap ---; } | awk '
+                $0 == "---" { second = 1; next }
+                $1 == "cpu" { t = 0; for (i = 2; i <= NF; i++) t += $i; span = t - span; next }
+                { open = index($0, "("); close_ = match($0, /\\)[^)]*$/)
+                  pid = $1; name = substr($0, open + 1, close_ - open - 1)
+                  split(substr($0, close_ + 2), f, " "); ticks = f[12] + f[13]
+                  if (!second) before[pid] = ticks
+                  else if (pid in before) { d = ticks - before[pid]; sum[name] += d; if (d >= best[name]) { best[name] = d; id[name] = pid } } }
+                END { for (n in sum) if (sum[n] > max) { max = sum[n]; top = n }
+                      if (max > 0 && span > 0) print id[top], max / span, top }' | {
+                read -r pid share name || exit 0
+                exe=$(readlink "/proc/$pid/exe" 2>/dev/null); exe=\${exe% (deleted)}; exe=\${exe##*/}
+                echo "$share \${exe:-$name}"; }`]
+        stdout: SplitParser {
+            onRead: line => {
+                const cut = line.indexOf(" ");
+                root.topShare = Math.min(1, Number(line.slice(0, cut)) || 0);
+                root.topProcess = root.cpu >= 0.4 && root.detailViewers > 0 ? line.slice(cut + 1) : "";
+            }
+        }
+    }
+
     property var previousCpu: null
     property var previousNet: null
     property real memoryTime: 0
@@ -168,6 +239,8 @@ Singleton {
             cpu = dTotal > 0 ? Math.max(0, Math.min(1, 1 - dIdle / dTotal)) : 0;
             cpuHistory = pushHistory(cpuHistory, cpu, points);
         }
+        if (detailViewers > 0) parseCores(text);
+        updateTop();
         previousCpu = { total, idle, time: now };
     }
 

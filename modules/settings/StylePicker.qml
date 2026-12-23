@@ -18,6 +18,9 @@ Item {
     property list<var> options: []      // [{ id, name, hint }]
     property string current
     property Component preview
+    // Para vistas anchas: menos columnas y tarjetas más bajas que un cuadrado.
+    property int maxColumns: 5
+    property real previewRatio: 1
 
     property string choice
     readonly property var chosen: options.find(o => o.id === choice) ?? null
@@ -87,7 +90,7 @@ Item {
             anchors.top: heading.bottom
             anchors.topMargin: 18
             width: parent.width
-            columns: Math.max(1, Math.min(5, root.options.length))
+            columns: Math.max(1, Math.min(root.maxColumns, root.options.length))
             spacing: 12
 
             readonly property real cardWidth: (width - spacing * (columns - 1)) / columns
@@ -103,7 +106,7 @@ Item {
                     readonly property bool applied: root.current === modelData.id
 
                     width: grid.cardWidth
-                    height: width + 52
+                    height: (width - 24) * root.previewRatio + 76
                     radius: Theme.radius.large
                     color: selected ? Qt.alpha(Theme.primary, 0.14) : Qt.alpha("black", 0.2)
                     border.width: selected ? 2 : 1
@@ -118,7 +121,7 @@ Item {
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.margins: 12
-                        height: card.width - 24
+                        height: (card.width - 24) * root.previewRatio
                         active: root.visible
                         sourceComponent: root.preview
                         onLoaded: item.styleId = card.modelData.id

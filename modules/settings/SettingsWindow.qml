@@ -44,6 +44,7 @@ PanelWindow {
         { id: "appearance", group: "Personalización", name: "Apariencia", icon: "palette", description: "Color de acento y animaciones" },
         { id: "wallpaper", group: "Personalización", name: "Fondo", icon: "wallpaper", description: "Gestor de wallpapers, quién dibuja el fondo y su movimiento" },
         { id: "bar", group: "Escritorio", name: "Barra superior", icon: "toolbar", description: "Ubicación, módulos, avatar e isla central" },
+        { id: "launcher", group: "Escritorio", name: "Lanzador", icon: "apps", description: "Estilo y qué se puede escribir en el buscador" },
         { id: "dock", group: "Escritorio", name: "Dock", icon: "space_dashboard", description: "Comportamiento y tamaño de los iconos" },
         { id: "widgets", group: "Escritorio", name: "Widgets", icon: "widgets", description: "Reloj, saludo, música, foto, visualizador, sistema y clima" },
         { id: "lockscreen", group: "Sistema", name: "Bloqueo", icon: "lock", description: "Pantalla de bloqueo de Elaren" },
@@ -57,6 +58,29 @@ PanelWindow {
         { id: "analog", name: "Analógico", hint: "Agujas con tic", description: "Esfera con agujas y un segundero que avanza con un pequeño rebote." },
         { id: "words", name: "En palabras", hint: "Son las diez y cuarto", description: "La hora dicha como la dirías vos, redondeada a cinco minutos." },
         { id: "sun", name: "Sol", hint: "Late con la música", description: "Esfera ondulada con la hora al medio. Mientras suena música, los rayos laten con el audio y el sol gira despacio." }
+    ]
+    readonly property list<var> weatherStyles: [
+        { id: "classic", name: "Clásico", hint: "Ícono y tres días", description: "El ícono con la temperatura, sensación, humedad, viento y los próximos tres días." },
+        { id: "seal", name: "Sello", hint: "Cambia de silueta", description: "Hermano del reloj Sol: la silueta pasa a sol, luna, nube o copo según el tiempo, con los próximos tres días abajo." },
+        { id: "horizon", name: "Horizonte", hint: "Un paisaje vivo", description: "Un paisaje con los colores del tema: el sol y la luna se mueven con la hora, y llueve o nieva cuando afuera pasa." },
+        { id: "curve", name: "Curva", hint: "Próximas horas", description: "La temperatura hora por hora y la chance de lluvia. Muestra las próximas horas en lugar de los tres días." }
+    ]
+    readonly property list<var> launcherStyles: [
+        { id: "panel", name: "Panel", hint: "Con secciones", description: "Grande, con las apps por sección. Al abrir muestra tus ventanas y lo que más usás." },
+        { id: "bar", name: "Barra", hint: "Chica y al medio", description: "Un buscador que crece según lo que encuentra y tapa poco lo que estás haciendo." },
+        { id: "drawer", name: "Gota", hint: "Sale de la barra", description: "Nace de la barra como la isla, con curvas grandes, del lado donde la tengas." },
+        { id: "pills", name: "Píldoras", hint: "Piezas sueltas", description: "Buscador, ventanas y apps en piezas redondas que salen de la barra una atrás de la otra." }
+    ]
+    readonly property list<var> monitorStyles: [
+        { id: "rings", name: "Anillos", hint: "El clásico", description: "Un anillo para CPU, memoria y temperatura." },
+        { id: "shapes", name: "Siluetas", hint: "Cambian con el esfuerzo", description: "Redondas en calma, flores cuando la computadora trabaja y estallidos al límite." },
+        { id: "character", name: "Personaje", hint: "Tu avatar la vive", description: "Duerme sin carga, se concentra cuando trabaja y transpira al límite (con una foto, la cara no cambia)." },
+        { id: "pulse", name: "Pulso", hint: "Qué pasó recién", description: "La curva de los últimos minutos de CPU y memoria." },
+        { id: "cores", name: "Núcleos", hint: "Uno por uno", description: "Una columna por núcleo: se ve si un programa satura uno solo." }
+    ]
+    readonly property list<var> noticeStyles: [
+        { id: "stretch", name: "Estirón", hint: "Dentro de la barra", description: "La barra se abre en el medio y el reloj deja lugar al aviso. Al costado muestra el ícono y el nivel, sin textos." },
+        { id: "avatar", name: "Avatar", hint: "Se asoma tu personaje", description: "Tu personaje sale de la barra con el nivel alrededor, y pone cara según lo que avisa (con una foto, la cara no cambia)." }
     ]
     readonly property list<var> visualizerStyles: [
         { id: "wave", name: "Onda", hint: "Rellena" },
@@ -77,16 +101,25 @@ PanelWindow {
     readonly property var pickerKinds: ({
         clock: { title: "Estilo del reloj", options: clockStyles, preview: clockPreview },
         visualizer: { title: "Estilo del visualizador", options: visualizerStyles, preview: spectrumPreview },
+        launcher: { title: "Estilo del lanzador", options: launcherStyles, preview: launcherPreview, columns: 3, ratio: 0.8 },
+        monitor: { title: "Estilo del monitor", options: monitorStyles, preview: monitorPreview, columns: 3, ratio: 0.68 },
+        notice: { title: "Estilo de los avisos", options: noticeStyles, preview: noticePreview },
+        weather: { title: "Estilo del clima", options: weatherStyles, preview: weatherPreview },
         photo: { title: "Estilo del marco", options: photoStyles, preview: photoPreview }
     })
 
     function pickerCurrent(kind: string): string {
-        return kind === "clock" ? Config.widgetClockStyle : kind === "photo" ? Config.widgetPhotoStyle : Visualizer.style;
+        return kind === "clock" ? Config.widgetClockStyle : kind === "photo" ? Config.widgetPhotoStyle
+            : kind === "weather" ? Config.widgetWeatherStyle : kind === "notice" ? Config.barNoticeStyle : kind === "monitor" ? Config.widgetSystemStyle : kind === "launcher" ? Config.launcherStyle : Visualizer.style;
     }
 
     function applyPicker(kind: string, id: string): void {
         if (kind === "clock") Config.widgetClockStyle = id;
         else if (kind === "photo") Config.widgetPhotoStyle = id;
+        else if (kind === "weather") Config.widgetWeatherStyle = id;
+        else if (kind === "notice") Config.barNoticeStyle = id;
+        else if (kind === "monitor") Config.widgetSystemStyle = id;
+        else if (kind === "launcher") Config.launcherStyle = id;
         else Config.visualizerStyle = id;
     }
 
@@ -468,6 +501,7 @@ PanelWindow {
                         switch (root.currentPage.id) {
                         case "widgets": return widgetsPage;
                         case "bar": return barPage;
+                        case "launcher": return launcherPage;
                         case "dock": return dockPage;
                         case "wallpaper": return wallpaperPage;
                         case "gaming": return gamingPage;
@@ -484,7 +518,7 @@ PanelWindow {
             StylePicker {
                 id: picker
 
-                // "clock" | "visualizer" | "photo" (ver root.pickerKinds)
+                // "clock" | "visualizer" | "photo" | "weather" | "notice" | "monitor" | "launcher" (ver root.pickerKinds)
                 property string kind: "clock"
                 readonly property var spec: root.pickerKinds[kind]
 
@@ -494,6 +528,8 @@ PanelWindow {
                 options: spec.options
                 current: root.pickerCurrent(kind)
                 preview: spec.preview
+                maxColumns: spec.columns ?? 5
+                previewRatio: spec.ratio ?? 1
                 onApplied: id => root.applyPicker(kind, id)
             }
 
@@ -552,6 +588,50 @@ PanelWindow {
                 lineWidth: 2
             }
         }
+    }
+
+    // Con el clima real si ya llegó; si no (sin ciudad o sin red), de ejemplo.
+    Component {
+        id: weatherPreview
+
+        Item {
+            id: weatherBox
+            property string styleId
+
+            WeatherFace {
+                anchors.centerIn: parent
+                style: weatherBox.styleId
+                now: previewClock.date
+                card: Config.widgetCards
+                demo: !Weather.current
+                scale: Math.min(1, weatherBox.width / Math.max(1, implicitWidth), weatherBox.height / Math.max(1, implicitHeight))
+            }
+        }
+    }
+
+    Component {
+        id: launcherPreview
+        LauncherPreview {}
+    }
+
+    Component {
+        id: monitorPreview
+
+        Item {
+            id: monitorBox
+            property string styleId
+
+            MonitorFace {
+                anchors.centerIn: parent
+                style: monitorBox.styleId
+                scale: Math.min(1, monitorBox.width / Math.max(1, implicitWidth), monitorBox.height / Math.max(1, implicitHeight))
+            }
+        }
+    }
+
+    Component {
+        id: noticePreview
+        NoticePreview {}
     }
 
     Component {
@@ -892,18 +972,56 @@ PanelWindow {
                     checked: Config.widgetSystemEnabled
                     onToggled: value => Config.widgetSystemEnabled = value
                 }
+                StyleRow {
+                    visible: Config.widgetSystemEnabled
+                    icon: "style"
+                    title: "Estilo del monitor"
+                    value: root.monitorStyles.find(o => o.id === Config.widgetSystemStyle)?.name ?? ""
+                    onPick: root.openPicker("monitor")
+                }
+                SwitchRow {
+                    visible: Config.widgetSystemEnabled
+                    icon: "swap_vert"
+                    title: "Red en el monitor"
+                    description: "Bajada y subida"
+                    checked: Config.widgetSystemNet
+                    onToggled: value => Config.widgetSystemNet = value
+                }
+                SwitchRow {
+                    visible: Config.widgetSystemEnabled
+                    icon: "schedule"
+                    title: "Tiempo encendida"
+                    description: "Cuánto hace que prendiste la computadora"
+                    checked: Config.widgetSystemUptime
+                    onToggled: value => Config.widgetSystemUptime = value
+                }
+                SwitchRow {
+                    visible: Config.widgetSystemEnabled
+                    icon: "local_fire_department"
+                    title: "Qué está consumiendo"
+                    description: "Con mucha carga, el programa que más usa la CPU"
+                    checked: Config.widgetSystemProcess
+                    onToggled: value => Config.widgetSystemProcess = value
+                }
                 SwitchRow {
                     icon: "partly_cloudy_day"
                     title: "Clima"
-                    description: "Actual y próximos 3 días (Open-Meteo)"
+                    description: "Actual y pronóstico (Open-Meteo)"
                     checked: Config.widgetWeatherEnabled
                     onToggled: value => Config.widgetWeatherEnabled = value
                 }
-                TextFieldRow {
+                StyleRow {
                     visible: Config.widgetWeatherEnabled
+                    icon: "style"
+                    title: "Estilo del clima"
+                    value: root.weatherStyles.find(o => o.id === Config.widgetWeatherStyle)?.name ?? ""
+                    onPick: root.openPicker("weather")
+                }
+                TextFieldRow {
+                    visible: Config.widgetWeatherEnabled || Config.barTabWeather
                     icon: "location_on"
-                    title: "Ciudad"
-                    description: "Solo se envía el nombre de la ciudad a Open-Meteo"
+                    title: "Ciudad del clima"
+                    description: "Para el widget y la isla. Solo se envía el nombre de la ciudad a Open-Meteo"
                     text: Config.weatherCity
                     placeholder: "Ej.: Buenos Aires"
                     onCommitted: value => Config.weatherCity = value.trim()
@@ -1086,6 +1204,13 @@ PanelWindow {
                         { value: "right", label: "Derecha", icon: "align_horizontal_right" }
                     ]
                     onChosen: value => Config.barPosition = value
+                }
+                SwitchRow {
+                    icon: "dock_to_bottom"
+                    title: "Unir al borde de la pantalla"
+                    description: "La barra queda pegada al borde, sin margen ni esquinas redondeadas de ese lado"
+                    checked: Config.barDocked
+                    onToggled: value => Config.barDocked = value
                 }
                 SliderRow {
                     icon: "format_size"
@@ -1315,37 +1440,76 @@ PanelWindow {
                 SwitchRow {
                     icon: "history"
                     title: "Recordar la última pestaña"
-                    description: "Si está apagado, la isla siempre abre en Inicio"
+                    description: "Si está apagado, la isla siempre abre en la primera"
                     checked: Config.barIslandRemember
                     onToggled: value => Config.barIslandRemember = value
                 }
+            }
+
+            SettingsCard {
+                title: "Avisos de la isla"
+                icon: "notifications"
+
                 SwitchRow {
+                    icon: "notifications_active"
+                    title: "Mostrar avisos"
+                    description: "La isla se abre un momento cuando algo cambia"
+                    checked: Config.barNotices
+                    onToggled: value => Config.barNotices = value
+                }
+                StyleRow {
+                    visible: Config.barNotices
+                    icon: "style"
+                    title: "Estilo de los avisos"
+                    value: root.noticeStyles.find(o => o.id === Config.barNoticeStyle)?.name ?? ""
+                    onPick: root.openPicker("notice")
+                }
+                SwitchRow {
+                    visible: Config.barNotices
+                    icon: "volume_up"
+                    title: "Volumen"
+                    description: "Al subirlo, bajarlo o silenciarlo"
+                    checked: Config.barNoticeVolume
+                    onToggled: value => Config.barNoticeVolume = value
+                }
+                SwitchRow {
+                    visible: Config.barNotices
+                    icon: "brightness_6"
+                    title: "Brillo"
+                    checked: Config.barNoticeBrightness
+                    onToggled: value => Config.barNoticeBrightness = value
+                }
+                SwitchRow {
+                    visible: Config.barNotices
                     icon: "album"
-                    title: "Pestaña Música"
-                    description: "Solo aparece si hay un reproductor activo"
-                    checked: Config.barTabMusic
-                    onToggled: value => Config.barTabMusic = value
+                    title: "Cambio de tema"
+                    description: "Cuando empieza otra canción"
+                    checked: Config.barNoticeTrack
+                    onToggled: value => Config.barNoticeTrack = value
                 }
                 SwitchRow {
-                    icon: "monitor_heart"
-                    title: "Pestaña Recursos"
-                    description: "CPU, memoria, red, GPU y sensores"
-                    checked: Config.barTabSystem
-                    onToggled: value => Config.barTabSystem = value
+                    visible: Config.barNotices
+                    icon: "battery_full"
+                    title: "Batería"
+                    description: "Al enchufar, desenchufar y cuando queda poca"
+                    checked: Config.barNoticeBattery
+                    onToggled: value => Config.barNoticeBattery = value
                 }
                 SwitchRow {
-                    icon: "apps"
-                    title: "Pestaña Bandeja"
-                    description: "Apps de la bandeja del sistema"
-                    checked: Config.barTabTray
-                    onToggled: value => Config.barTabTray = value
+                    visible: Config.barNotices
+                    icon: "tune"
+                    title: "Modos"
+                    description: "Cafeína, modo gaming y perfil de energía"
+                    checked: Config.barNoticeModes
+                    onToggled: value => Config.barNoticeModes = value
                 }
-                SwitchRow {
-                    icon: "calendar_month"
-                    title: "Pestaña Calendario"
-                    checked: Config.barTabCalendar
-                    onToggled: value => Config.barTabCalendar = value
-                }
+            }
+
+            SettingsCard {
+                title: "Pestañas de la isla · arrastrá para ordenar"
+                icon: "swap_vert"
+
+                IslandTabsEditor {}
             }
 
             ResetButton { section: "bar|hyprlandWorkspaces" }
@@ -1353,6 +1517,67 @@ PanelWindow {
     }
 
     // ── Dock ──────────────────────────────────────────────────────────────
+    Component {
+        id: launcherPage
+
+        Column {
+            spacing: 20
+
+            SettingsCard {
+                title: "Lanzador"
+                icon: "apps"
+
+                StyleRow {
+                    icon: "style"
+                    title: "Estilo del lanzador"
+                    value: root.launcherStyles.find(o => o.id === Config.launcherStyle)?.name ?? ""
+                    onPick: root.openPicker("launcher")
+                }
+                SwitchRow {
+                    icon: "travel_explore"
+                    title: "Buscar en la web"
+                    description: "Al final de los resultados; solo se envía si la elegís"
+                    checked: Config.launcherWeb
+                    onToggled: value => Config.launcherWeb = value
+                }
+                ChoiceRow {
+                    visible: Config.launcherWeb
+                    icon: "language"
+                    title: "Buscador"
+                    current: Config.launcherWebSearch
+                    options: [
+                        { value: "duckduckgo", label: "DuckDuckGo" },
+                        { value: "google", label: "Google" }
+                    ]
+                    onChosen: value => Config.launcherWebSearch = value
+                }
+            }
+
+            SettingsCard {
+                title: "Qué podés escribir"
+                icon: "lightbulb"
+
+                Repeater {
+                    model: [
+                        ["apps", "obsidian", "Abre la app, o va a su ventana si ya está abierta"],
+                        ["calculate", "120*1,21 · 15% de 80", "Hace la cuenta y copia el resultado"],
+                        ["volume_up", "volumen 40 · brillo 70", "Lo deja en ese nivel"],
+                        ["bolt", "cafeína · captura · apagar", "Acciones de Elaren y de la sesión"],
+                        ["settings", "reloj · atajos · dock", "Abre esa parte de la configuración"]
+                    ]
+                    RowBase {
+                        required property var modelData
+                        icon: modelData[0]
+                        title: modelData[1]
+                        description: modelData[2]
+                    }
+                }
+            }
+
+            ResetButton { section: "launcher" }
+        }
+    }
+
     Component {
         id: dockPage
 

@@ -54,8 +54,8 @@ _Isla, visualizador, fondos y bloqueo de sesión (2:00)._
 - **Barra e isla**: una franja de vidrio que crece hasta ser una isla con
   inicio, música, letra sincronizada, recursos del sistema, bandeja y
   calendario.
-- **Lanzador** a pantalla completa con búsqueda difusa, secciones y ranking
-  de apps frecuentes.
+- **Lanzador** que hace lo que escribís: apps, ventanas abiertas, cuentas,
+  volumen, acciones y ajustes. Cuatro estilos.
 - **Dock** con apps fijadas y abiertas, magnificación y autoocultado.
 - **Widgets de escritorio**: reloj, saludo, música, monitor del sistema y
   clima; se arrastran y se guardan donde los dejás.
@@ -280,7 +280,18 @@ forma de vidrio, con pestañas:
 - **Recursos**: CPU, memoria, red, GPU, swap, sensores y tiempo encendido.
 - **Bandeja**: apps de la bandeja del sistema. Clic: activar · Derecho: menú ·
   Medio: acción secundaria.
+- **Clima**: la temperatura y la chance de lluvia de las próximas horas, y los
+  próximos días (con una ciudad elegida en Configuración → Widgets).
 - **Calendario**: rueda para cambiar de mes, clic en un día para ver cuánto falta.
+
+La isla también **avisa**: volumen, brillo, cambio de tema, batería y modos
+(cafeína, gaming y perfil de energía). En Configuración → Barra superior se
+elige qué avisar y cómo: **Estirón** (la barra se abre en el medio) o
+**Avatar** (se asoma el personaje con el nivel alrededor).
+
+Las pestañas se arrastran para cambiarlas de lugar; la primera es la que se
+abre. Con clic derecho en una (o en Configuración → Barra superior) se agregan
+y se quitan.
 
 Se cierra con un clic afuera, Escape, la flecha de la isla o tocando otra vez
 el avatar, y no empuja las ventanas. El avatar es un personaje dibujado por la
@@ -293,15 +304,28 @@ con el widget de música en modo Letra.
 
 ### Lanzador
 
-Panel a pantalla completa con buscador, secciones (Todas, Frecuentes, Juegos,
-Internet, Multimedia, Gráficos, Desarrollo, Oficina, Sistema, Utilidades) y
-botones de bloquear, salir, reiniciar y apagar (los tres últimos piden un
-segundo clic).
+Cuatro estilos, en Configuración → Lanzador: **Panel** (con secciones, tus
+ventanas abiertas y las apps que más usás), **Barra** (un buscador compacto al
+medio), **Gota** (sale de la barra como la isla) y **Píldoras** (piezas sueltas
+al lado de la barra).
 
-- Escribí para buscar por nombre, descripción, palabras clave o letras sueltas
-  en orden ("ffx" → Firefox). Las apps que más abrís suben en el ranking.
-- Flechas para moverse, Enter abre, Tab / Shift+Tab cambia de sección, Esc
-  borra la búsqueda o cierra.
+Escribís lo que querés y Enter lo hace:
+
+| Escribís | Qué hace |
+|---|---|
+| `obsidian` | Va a la ventana si está abierta; si no, abre la app |
+| `120*1,21`, `15% de 80` | Hace la cuenta y copia el resultado |
+| `volumen 40`, `brillo 70` | Lo deja en ese nivel |
+| `cafeína`, `captura`, `modo gaming` | Acciones de Elaren |
+| `apagar`, `reiniciar`, `cerrar sesión` | Lo hace, repitiendo Enter para confirmar |
+| `reloj`, `atajos`, `dock` | Abre esa parte de la configuración |
+| cualquier otra cosa | Ofrece buscarla en la web (se puede apagar) |
+
+- Las apps se encuentran por nombre, descripción, palabras clave o letras
+  sueltas en orden ("ffx" → Firefox). Las que más abrís suben en el ranking.
+- Flechas para moverse, Enter para hacer lo marcado, Tab / Shift+Tab para
+  elegir otra acción (o cambiar de sección), Esc borra la búsqueda o cierra.
+- Clic derecho en una app: abrir otra ventana o fijarla en el dock.
 
 ### Dock y fondo
 
@@ -342,9 +366,15 @@ Sobre el fondo y debajo de las ventanas (Configuración → Widgets):
   reproductor abierto). En modo **Letra** muestra solo la letra sincronizada en
   tiempo real (línea anterior, actual y siguiente); si no hay letra
   sincronizada, vuelve a la tarjeta normal.
-- **Monitor del sistema**: CPU, memoria, temperatura, red y tiempo encendido.
-- **Clima**: actual y 3 días, vía [Open-Meteo](https://open-meteo.com) para la
-  ciudad que configures (solo se envía el nombre de la ciudad).
+- **Monitor del sistema**: CPU, memoria, temperatura, red y tiempo encendido;
+  con mucha carga dice qué programa está consumiendo. Un clic abre Recursos en
+  la isla. Cinco estilos: Anillos, Siluetas, Personaje, Pulso y Núcleos.
+- **Clima**: vía [Open-Meteo](https://open-meteo.com) para la ciudad que
+  configures (solo se envía el nombre de la ciudad). Estilos, con el mismo
+  selector de vistas previas del reloj: **Clásico** (ícono y tres días),
+  **Sello** (silueta de sol, luna, nube o copo), **Horizonte** (paisaje donde
+  el sol y la luna se mueven con la hora) o **Curva** (temperatura y chance de
+  lluvia de las próximas horas).
 - **Foto**: una imagen fija o una carpeta que cambia al azar cada tanto (5 min,
   30 min o 1 h). Estilos: cuadro, círculo, sol o instantánea. La ruta se pega
   en Configuración → Widgets o se busca con un diálogo (`kdialog` en Plasma o
@@ -405,9 +435,10 @@ apagás a mano durante un juego, no vuelve a prenderse hasta el próximo.
 
 ### Configuración
 
-Engranaje en el lanzador, **clic derecho en "Apps"** o
-`call settings toggle`. Páginas: Widgets (con el visualizador), Apariencia,
-Barra superior, Dock, Fondo, Modo gaming, Bloqueo y Acerca de. Los cambios se
+Engranaje en el lanzador o en la isla, **clic derecho en cualquier parte libre
+de la barra**, escribiendo `configuración` (o el nombre de un ajuste) en el
+lanzador, o `call settings toggle`. Páginas: Widgets (con el visualizador),
+Apariencia, Barra superior, Lanzador, Dock, Fondo, Modo gaming, Bloqueo y Acerca de. Los cambios se
 aplican al instante (salvo los estilos, que se confirman con **Aplicar**) y se guardan en `~/.config/elaren/settings.json`
 (editable a mano: se recarga solo).
 

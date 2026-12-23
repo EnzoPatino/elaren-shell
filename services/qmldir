@@ -30,3 +30,6 @@ singleton WidgetEditor 1.0 WidgetEditor.qml
 singleton PhotoFrame 1.0 PhotoFrame.qml
 singleton WallpaperCarousel 1.0 WallpaperCarousel.qml
 singleton ScreenCapture 1.0 ScreenCapture.qml
+singleton IslandTabs 1.0 IslandTabs.qml
+singleton IslandNotices 1.0 IslandNotices.qml
+singleton LauncherSearch 1.0 LauncherSearch.qml

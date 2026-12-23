@@ -23,6 +23,9 @@ Item {
     property bool animated: true
     // Solo el personaje dibujado: respira y se balancea (donde se ve grande).
     property bool idle: false
+    // Solo el personaje dibujado: gesto de la cara (ver DrawnAvatar).
+    property string mood: ""
+    property real level: 0
     readonly property bool drawn: source === "drawn"
 
     // Gesto del personaje dibujado: "spin" | "nod" | "bounce".
@@ -184,6 +187,8 @@ Item {
             lookY: root.lookY
             animated: root.animated
             idle: root.idle
+            mood: root.mood
+            level: root.level
         }
     }
 }

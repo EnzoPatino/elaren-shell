@@ -329,6 +329,22 @@ def bind_shortcuts():
     return values.get("shortcuts", [])
 
 
+def restore_shortcuts():
+    """Reactiva los atajos ya guardados y devuelve la lista.
+
+    El portal recuerda las combinaciones, pero cada sesión nueva tiene que
+    llamar a BindShortcuts: con solo listarlas figuran asignadas y la tecla no
+    hace nada. Se piden únicamente las conocidas, así no aparece el diálogo.
+    """
+    saved = list_shortcuts()
+    actions = [[shortcut_id, properties.get("description") or shortcut_id, ""]
+               for shortcut_id, properties in saved]
+    if not actions:
+        return saved
+    set_actions(actions)
+    return bind_shortcuts()
+
+
 def configure():
     version = bus.call_sync(
         PORTAL, PATH, "org.freedesktop.DBus.Properties", "Get",
@@ -385,7 +401,7 @@ def main():
         PORTAL, IFACE, "ShortcutsChanged", PATH, None,
         Gio.DBusSignalFlags.NONE, on_shortcuts_changed,
     )
-    emit(type="ready", shortcuts=list_shortcuts())
+    emit(type="ready", shortcuts=restore_shortcuts())
 
     loop = GLib.MainLoop()
     signal.signal(signal.SIGTERM, lambda *_args: loop.quit())

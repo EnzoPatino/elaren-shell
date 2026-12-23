@@ -13,8 +13,14 @@ Singleton {
 
     property bool open: false
 
-    function toggle(): void { open = !open; }
-    function show(): void { open = true; }
+    // Pantalla donde se abren los estilos que salen de la barra (Gota y Píldoras).
+    property string screenName: ""
+
+    function toggle(screen = ""): void { open ? hide() : show(screen); }
+    function show(screen = ""): void {
+        screenName = screen || Compositor.focusedScreen || (Quickshell.screens[0]?.name ?? "");
+        open = true;
+    }
     function hide(): void { open = false; }
 
     IpcHandler {
@@ -94,19 +100,23 @@ Singleton {
         return false;
     }
 
+    // Cuánto coincide un texto con la búsqueda (0 = nada). `extra`: otras
+    // palabras por las que también se lo puede encontrar.
+    function textScore(text: string, extra: var, query: string): real {
+        const name = normalize(text);
+        if (name === query) return 100;
+        if (name.startsWith(query)) return 80;
+        if (name.split(/[\s\-_.]+/).some(w => w.startsWith(query))) return 65;
+        if (name.includes(query)) return 50;
+        const others = extra.map(normalize);
+        if (others.some(t => t.split(/[\s\-_.;,]+/).some(w => w.startsWith(query)))) return 35;
+        if (query.length >= 4 && others.some(t => t.includes(query))) return 25;
+        return 0;
+    }
+
     function score(app: var, query: string): real {
-        const name = normalize(app.name);
-        let best = 0;
-        if (name === query) best = 100;
-        else if (name.startsWith(query)) best = 80;
-        else if (name.split(/[\s\-_.]+/).some(w => w.startsWith(query))) best = 65;
-        else if (name.includes(query)) best = 50;
-        else {
-            const extra = [app.genericName, app.comment, app.id, ...(app.keywords ?? [])].map(normalize);
-            if (extra.some(t => t.split(/[\s\-_.;,]+/).some(w => w.startsWith(query)))) best = 35;
-            else if (extra.some(t => t.includes(query))) best = 25;
-            else if (query.length >= 2 && isSubsequence(query, name)) best = 15;
-        }
+        let best = textScore(app.name, [app.genericName, app.comment, app.id, ...(app.keywords ?? [])], query);
+        if (best === 0 && query.length >= 2 && isSubsequence(query, normalize(app.name))) best = 15;
         // Las apps que más usás suben un poco en el ranking.
         return best > 0 ? best + Math.min(10, launchCount(app)) : 0;
     }

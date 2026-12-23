@@ -8,7 +8,7 @@ import "../../services"
 Row {
     id: root
 
-    readonly property bool expanded: hover.hovered || peek.running
+    readonly property bool expanded: hover.hovered || (peek.running && !IslandNotices.onScreen)
 
     spacing: Theme.spacing.small
 

@@ -18,6 +18,10 @@ BarGroup {
     // Hacia dónde mira el avatar (lo calcula la barra según el cursor).
     property real lookX: 0
     property real lookY: 0
+    // Aviso en curso (estilo Estirón): ocupa el lugar de la hora. null = reloj.
+    property var notice: null
+    // El avatar está afuera, mostrando un aviso.
+    property bool avatarAway: false
 
     padding: Config.barShowAvatar ? Theme.spacing.small : Theme.spacing.large
     clickable: true
@@ -47,12 +51,24 @@ BarGroup {
         rotation: Theme.bar.upright
         lookX: root.lookX
         lookY: root.lookY
+        opacity: root.avatarAway ? 0 : 1
+        Behavior on opacity { Anim { duration: Theme.anim.fast } }
+    }
+
+    Loader {
+        anchors.verticalCenter: parent.verticalCenter
+        active: root.notice !== null
+        visible: active
+        sourceComponent: NoticeStrip {
+            notice: root.notice
+            NumberAnimation on opacity { from: 0; to: 1; duration: Theme.anim.normal }
+        }
     }
 
     // En los costados: hora arriba y minutos abajo, derechos.
     Upright {
         anchors.verticalCenter: parent.verticalCenter
-        visible: Theme.bar.vertical
+        visible: Theme.bar.vertical && root.notice === null
 
         Column {
             topPadding: Config.barShowAvatar ? Theme.spacing.small : 0
@@ -79,7 +95,7 @@ BarGroup {
 
     Row {
         anchors.verticalCenter: parent.verticalCenter
-        visible: !Theme.bar.vertical
+        visible: !Theme.bar.vertical && root.notice === null
         leftPadding: Config.barShowAvatar ? Theme.spacing.small : 0
         spacing: 1
 
@@ -134,7 +150,7 @@ BarGroup {
     MaterialIcon {
         anchors.verticalCenter: parent.verticalCenter
         text: "expand_more"
-        visible: !Theme.bar.vertical
+        visible: !Theme.bar.vertical && root.notice === null
         font.pixelSize: 16
         color: Theme.textMuted
         animateChange: false

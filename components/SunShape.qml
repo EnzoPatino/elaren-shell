@@ -6,13 +6,15 @@ import "../theme"
 // Silueta de sol: círculo con el borde ondulado. Con `values` (espectro
 // 0..1, ya suavizado) las crestas crecen con el audio y la forma gira con
 // `time`; sin valores queda quieta y el contorno no se recalcula.
-// La usan el reloj "Sol" y el marco de fotos (como máscara).
+// La usan el reloj "Sol", el marco de fotos (como máscara) y el clima.
 Item {
     id: root
 
     property var values: []
     property real time: 0
     property int rays: 12
+    // Alto de la onda fija, como fracción del tamaño
+    property real wave: 0.03
     property color fillColor: Qt.alpha(Theme.surface, 0.55)
     property color strokeColor: Qt.alpha(Theme.primary, 0.55)
     property real strokeWidth: Math.max(1.5, size / 90)
@@ -29,7 +31,7 @@ Item {
     // no hay salto donde se juntan los extremos.
     readonly property var outline: {
         const s = size, cx = width / 2, cy = height / 2;
-        const base = s * 0.4, wave = s * 0.03, push = s * 0.065;
+        const base = s * 0.4, crestSize = s * root.wave, push = s * 0.065;
         const samples = Array.from(values ?? []);
         const n = samples.length;
         const steps = 240;
@@ -46,7 +48,7 @@ Item {
                 const t = f - k;
                 v = Math.min(1, (samples[k] ?? 0) * (1 - t) + (samples[Math.min(n - 1, k + 1)] ?? 0) * t);
             }
-            const r = base + wave * (2 * crest - 1) + push * v * crest;
+            const r = base + crestSize * (2 * crest - 1) + push * v * crest;
             points[i] = Qt.point(cx + r * Math.cos(a), cy + r * Math.sin(a));
         }
         return points;
