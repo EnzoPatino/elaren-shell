@@ -19,7 +19,7 @@ ShellRoot {
     // Instancia concreta para que el proceso del portal viva junto con Elaren.
     GlobalShortcuts { id: globalShortcuts }
 
-    // Un único lanzador; el compositor lo abre en la pantalla enfocada.
+    // Un único lanzador; se abre en la pantalla del puntero (AppLauncher).
     LauncherWindow {}
 
     // Panel de Configuración (engranaje del lanzador o clic derecho en "Apps")

@@ -110,11 +110,12 @@ def build_command(cmd):
             + json.dumps(cmd["id"]) + "); if (d) workspace.currentDesktop = d;})();"
         )
     if kind == "screen":
-        # Pantalla activa de KWin (por defecto, la que tiene el puntero). No
-        # tiene señal de cambio: se pregunta cuando hace falta.
+        # Pantalla que tiene el puntero. La activa de KWin también cambia al
+        # enfocar ventanas con el teclado: queda solo de respaldo.
         return (
+            "const s = workspace.screenAt(workspace.cursorPos) || workspace.activeScreen;"
             'callDBus("dev.elaren.Bridge", "/dev/elaren/Bridge", "dev.elaren.Bridge", "Screen",'
-            " workspace.activeScreen ? workspace.activeScreen.name : \"\");"
+            " s ? s.name : \"\");"
         )
     if kind == "desktopStep":
         step = int(cmd.get("step", 1))

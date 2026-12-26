@@ -18,10 +18,13 @@ Singleton {
     // ── Visualizador de escritorio ────────────────────────────────────────
     // Barras/onda sobre el fondo (debajo de las ventanas) mientras suena música.
     property alias visualizerEnabled: store.visualizerEnabled
-    // "wave" | "mirror" | "silk" | "stems" | "pills" (ver SpectrumView)
+    // "wave" | "mirror" | "silk" | "stems" | "pills" | "aurora"
+    // | "ridges" | "ring" (ver SpectrumView)
     property alias visualizerStyle: store.visualizerStyle
     property alias visualizerHeight: store.visualizerHeight
     property alias visualizerOpacity: store.visualizerOpacity
+    // Fuerza del color: 0 suave y translúcido … 1 saturado y casi macizo
+    property alias visualizerIntensity: store.visualizerIntensity
     property alias visualizerBars: store.visualizerBars
     // "cover" (color de la portada) | "accent" (color del tema) | "rainbow"
     property alias visualizerColor: store.visualizerColor
@@ -74,6 +77,8 @@ Singleton {
     // Qué muestra la tarjeta de música: "player" (portada y controles) |
     // "lyrics" (solo la letra sincronizada, si LRCLIB la tiene)
     property alias widgetMediaMode: store.widgetMediaMode
+    // Cómo se ve la letra: "column" | "karaoke" | "poster" | "typewriter"
+    property alias widgetLyricsStyle: store.widgetLyricsStyle
     // "rings" | "shapes" | "character" | "pulse" | "cores"
     property alias widgetSystemStyle: store.widgetSystemStyle
     property alias widgetSystemNet: store.widgetSystemNet
@@ -140,6 +145,7 @@ Singleton {
     property alias barNotices: store.barNotices
     property alias barNoticeStyle: store.barNoticeStyle
     property alias barNoticeVolume: store.barNoticeVolume
+    property alias barNoticeMic: store.barNoticeMic
     property alias barNoticeBrightness: store.barNoticeBrightness
     property alias barNoticeTrack: store.barNoticeTrack
     property alias barNoticeBattery: store.barNoticeBattery
@@ -214,6 +220,7 @@ Singleton {
         visualizerStyle: "wave",
         visualizerHeight: 220,
         visualizerOpacity: 0.75,
+        visualizerIntensity: 0,
         visualizerBars: 48,
         visualizerColor: "cover",
         visualizerCaps: true,
@@ -251,6 +258,7 @@ Singleton {
         barNotices: true,
         barNoticeStyle: "stretch",
         barNoticeVolume: true,
+        barNoticeMic: true,
         barNoticeBrightness: true,
         barNoticeTrack: true,
         barNoticeBattery: true,
@@ -277,6 +285,7 @@ Singleton {
         widgetMediaX: 0.03,
         widgetMediaY: 0.72,
         widgetMediaMode: "player",
+        widgetLyricsStyle: "column",
         widgetSystemStyle: "rings",
         widgetSystemNet: true,
         widgetSystemUptime: true,
@@ -354,6 +363,7 @@ Singleton {
             property string visualizerStyle: "wave"
             property int visualizerHeight: 220
             property real visualizerOpacity: 0.75
+            property real visualizerIntensity: 0
             property int visualizerBars: 48
             property string visualizerColor: "cover"
             property bool visualizerCaps: true
@@ -393,6 +403,7 @@ Singleton {
             property bool barNotices: true
             property string barNoticeStyle: "stretch"
             property bool barNoticeVolume: true
+            property bool barNoticeMic: true
             property bool barNoticeBrightness: true
             property bool barNoticeTrack: true
             property bool barNoticeBattery: true
@@ -421,6 +432,7 @@ Singleton {
             property real widgetMediaX: 0.03
             property real widgetMediaY: 0.72
             property string widgetMediaMode: "player"
+            property string widgetLyricsStyle: "column"
             property string widgetSystemStyle: "rings"
             property bool widgetSystemNet: true
             property bool widgetSystemUptime: true

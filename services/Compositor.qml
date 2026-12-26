@@ -45,6 +45,29 @@ Singleton {
         target: root.hyprland ? null : KWin
         function onFocusedScreenAnswered(name: string) { root.focusedScreenAnswered(name); }
     }
+
+    // Llama a `callback(name)` con la pantalla enfocada. Siempre contesta una
+    // que existe: si el compositor no responde a tiempo, la primera.
+    property var screenCallbacks: []
+    function withFocusedScreen(callback: var): void {
+        screenCallbacks.push(callback);
+        if (screenCallbacks.length > 1) return;
+        screenTimeout.restart();
+        queryFocusedScreen();
+    }
+    onFocusedScreenAnswered: name => {
+        screenTimeout.stop();
+        const target = Quickshell.screens.find(s => s.name === name) ?? Quickshell.screens[0];
+        const waiting = screenCallbacks;
+        screenCallbacks = [];
+        for (const callback of waiting) callback(target?.name ?? "");
+    }
+    Timer {
+        id: screenTimeout
+        interval: 400
+        onTriggered: root.focusedScreenAnswered("")
+    }
+
     // Hyprland volvió a leer su configuración (y con eso borró los binds
     // que Elaren había puesto por hyprctl). KWin no lo emite.
     signal configReloaded()

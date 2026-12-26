@@ -87,6 +87,11 @@ QtObject {
         // texto se gira `upright` grados para quedar derecho.
         readonly property bool vertical: Config.barPosition === "left" || Config.barPosition === "right"
         readonly property real upright: vertical ? -90 : 0
+        // Lugar que les saca a las ventanas (ver BarReserve).
+        readonly property Spacings space: Spacings {}
+        readonly property int reserve: vertical
+            ? height + (Config.barDocked ? 0 : 2 * space.large)
+            : height + (Config.barDocked ? space.large - 2 * space.small : space.large)
     }
     readonly property BarMetrics bar: BarMetrics {}
 

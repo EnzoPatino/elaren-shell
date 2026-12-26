@@ -24,33 +24,14 @@ import "../../services"
 PanelWindow {
     id: root
 
-    readonly property int maxHeight: Config.visualizerHeight
-    readonly property color accent: Config.visualizerColor === "cover" ? Media.accent : Theme.primary
-    readonly property string style: Visualizer.style
     readonly property bool placing: Visualizer.placing
-
-    // ── Geometría ─────────────────────────────────────────────────────────
     readonly property real screenW: screen?.width ?? 1920
     readonly property real screenH: screen?.height ?? 1080
-    readonly property string direction: ["up", "down", "left", "right"].includes(Config.visualizerDirection)
-        ? Config.visualizerDirection : "up"
-    readonly property bool horizontal: direction === "up" || direction === "down"
-    readonly property real lengthFraction: Math.max(0.1, Math.min(1, Config.visualizerLength))
-    // Profundidad: espacio hacia donde crecen las barras
-    readonly property int depth: maxHeight + 24
-    readonly property int stageW: horizontal ? Math.round(lengthFraction * screenW) : depth
-    readonly property int stageH: horizontal ? depth : Math.round(lengthFraction * screenH)
-    readonly property int stageX: Math.round(Math.max(0, Math.min(1, Config.visualizerX)) * Math.max(0, screenW - stageW))
-    readonly property int stageY: Math.round(Math.max(0, Math.min(1, Config.visualizerY)) * Math.max(0, screenH - stageH))
 
-    // Ángulo acumulado (gira siempre por el camino corto, sin dar la vuelta)
-    readonly property real baseAngle: ({ up: 0, right: 90, down: 180, left: 270 })[direction]
-    property real angle: baseAngle
-    onBaseAngleChanged: {
-        let a = baseAngle;
-        while (a - angle > 180) a -= 360;
-        while (a - angle < -180) a += 360;
-        angle = a;
+    VisualizerGeometry {
+        id: geometry
+        screenW: root.screenW
+        screenH: root.screenH
     }
 
     // Acomodando: pantalla completa por encima de las ventanas (para poder
@@ -63,11 +44,11 @@ PanelWindow {
         right: placing
     }
     margins {
-        left: placing ? 0 : stageX
-        top: placing ? 0 : stageY
+        left: placing ? 0 : geometry.x
+        top: placing ? 0 : geometry.y
     }
-    implicitWidth: placing ? screenW : stageW
-    implicitHeight: placing ? screenH : stageH
+    implicitWidth: placing ? screenW : geometry.width
+    implicitHeight: placing ? screenH : geometry.height
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: placing ? WlrLayer.Top : WlrLayer.Bottom
@@ -105,7 +86,8 @@ PanelWindow {
     Component.onCompleted: amount = active ? 1 : 0
     Behavior on amount { NumberAnimation { id: fade; easing.type: Easing.InOutQuad } }
 
-    visible: amount > 0.001 || placing
+    // En el modo edición del escritorio lo dibuja VisualizerEditor.
+    visible: (amount > 0.001 || placing) && !WidgetEditor.editing
 
     // ── Modo acomodar: fondo atenuado y guías ─────────────────────────────
     Rectangle {
@@ -135,16 +117,13 @@ PanelWindow {
     }
 
     // ── El espectro ───────────────────────────────────────────────────────
-    // El suavizado y las "tapitas" se calculan en el servicio: un
-    // FrameAnimation dentro de esta ventana de fondo depende de que el
-    // compositor le pida cuadros, y en la capa "Bottom" casi no lo hace.
     Item {
         id: stage
 
-        x: !root.placing ? 0 : drag.dragging ? drag.dragX : root.stageX
-        y: !root.placing ? 0 : drag.dragging ? drag.dragY : root.stageY
-        width: root.stageW
-        height: root.stageH
+        x: !root.placing ? 0 : drag.dragging ? drag.dragX : geometry.x
+        y: !root.placing ? 0 : drag.dragging ? drag.dragY : geometry.y
+        width: geometry.width
+        height: geometry.height
 
         // Al acomodar, los cambios de tamaño y de lugar se animan.
         Behavior on x { enabled: root.placing && !drag.dragging; Anim { duration: Theme.anim.slow; easing.bezierCurve: Theme.anim.expressive } }
@@ -172,7 +151,7 @@ PanelWindow {
                 height: 44
                 radius: 22
                 color: Theme.primary
-                rotation: root.angle
+                rotation: geometry.angle
 
                 MaterialIcon {
                     anchors.centerIn: parent
@@ -184,45 +163,10 @@ PanelWindow {
             }
         }
 
-        // Contenido "hacia arriba" del largo del espectro, girado según la
-        // dirección. Gira sobre su centro, así cabe justo en el escenario.
-        Item {
-            id: content
-
-            anchors.centerIn: parent
-            width: root.horizontal ? parent.width : parent.height
-            height: root.depth
-            rotation: root.angle
-            opacity: root.amount * Config.visualizerOpacity
-
-            Behavior on rotation { enabled: root.placing; Anim { duration: Theme.anim.slow; easing.bezierCurve: Theme.anim.expressive } }
-
-            // Resplandor de color al pie, que sube con el volumen
-            Rectangle {
-                anchors.bottom: parent.bottom
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: parent.width * 1.05
-                height: root.maxHeight * (0.35 + Visualizer.level * 0.5)
-                opacity: 0.35
-                gradient: Gradient {
-                    GradientStop { position: 0; color: "transparent" }
-                    GradientStop { position: 1; color: Qt.alpha(root.accent, 0.45) }
-                }
-            }
-
-            SpectrumView {
-                anchors.fill: parent
-                anchors.bottomMargin: 4
-                values: Visualizer.display.map(v => v * root.amount)
-                caps: Visualizer.caps.map(v => v * root.amount)
-                style: root.style
-                colorMode: Config.visualizerColor
-                color: root.accent
-                maxHeight: root.maxHeight
-                barWidth: Config.visualizerBarWidth
-                showCaps: Config.visualizerCaps
-                time: Visualizer.clock
-            }
+        VisualizerContent {
+            geometry: geometry
+            amount: root.amount
+            animated: root.placing
         }
 
         // Arrastrar = mover · rueda = largo · clic derecho = girar
@@ -262,7 +206,7 @@ PanelWindow {
 
             onPressed: event => {
                 if (event.button === Qt.RightButton) {
-                    root.rotate(1);
+                    geometry.rotate(1);
                     return;
                 }
                 grabX = event.x;
@@ -280,27 +224,17 @@ PanelWindow {
             onReleased: finish()
             onCanceled: finish()
             onWheel: event => {
-                const step = event.angleDelta.y > 0 ? 0.04 : -0.04;
-                Config.visualizerLength = Math.round(Math.max(0.15, Math.min(1, root.lengthFraction + step)) * 100) / 100;
+                geometry.resize(event.angleDelta.y > 0 ? 0.04 : -0.04);
             }
 
             function finish(): void {
                 if (!dragging) return;
-                const freeW = root.screenW - stage.width;
-                const freeH = root.screenH - stage.height;
-                Config.visualizerX = freeW > 0 ? dragX / freeW : 0.5;
-                Config.visualizerY = freeH > 0 ? dragY / freeH : 0.5;
+                geometry.place(dragX, dragY);
                 dragging = false;
                 snapX = null;
                 snapY = null;
             }
         }
-    }
-
-    // Gira el visualizador 90° (1 = horario, -1 = antihorario).
-    function rotate(step: int): void {
-        const order = ["up", "right", "down", "left"];
-        Config.visualizerDirection = order[(order.indexOf(direction) + step + 4) % 4];
     }
 
     // ── Barra de herramientas del modo acomodar ───────────────────────────
@@ -368,22 +302,22 @@ PanelWindow {
                 anchors.verticalCenter: parent.verticalCenter
                 leftPadding: 6
                 rightPadding: 6
-                text: "Arrastrá para mover · rueda: largo · clic derecho: girar"
+                text: `Arrastrá para mover · rueda: ${geometry.round ? "tamaño" : "largo"} · clic derecho: girar`
                 color: Theme.textMuted
                 font.pixelSize: Theme.font.small
             }
 
-            ToolButton { anchors.verticalCenter: parent.verticalCenter; icon: "rotate_left"; onClicked: root.rotate(-1) }
-            ToolButton { anchors.verticalCenter: parent.verticalCenter; icon: "rotate_right"; onClicked: root.rotate(1) }
+            ToolButton { anchors.verticalCenter: parent.verticalCenter; icon: "rotate_left"; onClicked: geometry.rotate(-1) }
+            ToolButton { anchors.verticalCenter: parent.verticalCenter; icon: "rotate_right"; onClicked: geometry.rotate(1) }
             ToolButton {
                 anchors.verticalCenter: parent.verticalCenter
                 icon: "remove"
-                onClicked: Config.visualizerLength = Math.max(0.15, Math.round((root.lengthFraction - 0.1) * 100) / 100)
+                onClicked: geometry.resize(-0.1)
             }
             ToolButton {
                 anchors.verticalCenter: parent.verticalCenter
                 icon: "add"
-                onClicked: Config.visualizerLength = Math.min(1, Math.round((root.lengthFraction + 0.1) * 100) / 100)
+                onClicked: geometry.resize(0.1)
             }
             ToolButton {
                 anchors.verticalCenter: parent.verticalCenter

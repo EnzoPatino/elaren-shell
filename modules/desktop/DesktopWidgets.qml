@@ -35,8 +35,13 @@ PanelWindow {
         { key: "Media", name: "Música", icon: "album" },
         { key: "Photo", name: "Foto", icon: "photo" },
         { key: "System", name: "Sistema", icon: "monitor_heart" },
-        { key: "Weather", name: "Clima", icon: "partly_cloudy_day" }
+        { key: "Weather", name: "Clima", icon: "partly_cloudy_day" },
+        { key: "Visualizer", name: "Visualizador", icon: "graphic_eq", setting: "visualizerEnabled" }
     ]
+    // Preferencia que lo prende y lo apaga.
+    function settingOf(entry: var): string {
+        return entry.setting ?? `widget${entry.key}Enabled`;
+    }
 
     anchors {
         top: true
@@ -112,14 +117,21 @@ PanelWindow {
         }
 
         // Posición propuesta → posición final con imanes, y guías a mostrar.
-        function snap(widget: Item, px: real, py: real): var {
-            const maxX = Math.max(0, width - widget.width);
-            const maxY = Math.max(0, height - widget.height);
-            let x = Math.max(0, Math.min(maxX, px));
-            let y = Math.max(0, Math.min(maxY, py));
+        // `frame` es para lo que puede salirse de la capa (el visualizador usa
+        // la pantalla entera): límites propios, con imán justo en sus bordes.
+        function snap(widget: Item, px: real, py: real, frame: var): var {
+            const minX = frame?.x ?? 0;
+            const minY = frame?.y ?? 0;
+            const fullW = frame?.width ?? width;
+            const fullH = frame?.height ?? height;
+            const maxX = Math.max(minX, minX + fullW - widget.width);
+            const maxY = Math.max(minY, minY + fullH - widget.height);
+            let x = Math.max(minX, Math.min(maxX, px));
+            let y = Math.max(minY, Math.min(maxY, py));
 
-            const linesX = [margin, width / 2, width - margin];
-            const linesY = [margin, height / 2, height - margin];
+            const inset = frame ? 0 : margin;
+            const linesX = [minX + inset, minX + fullW / 2, minX + fullW - inset];
+            const linesY = [minY + inset, minY + fullH / 2, minY + fullH - inset];
             for (const other of widgets) {
                 if (other === widget) continue;
                 linesX.push(other.x, other.x + other.width / 2, other.x + other.width);
@@ -133,7 +145,7 @@ PanelWindow {
 
             guidesX = bx ? [bx.line] : [];
             guidesY = by ? [by.line] : [];
-            return { x: Math.max(0, Math.min(maxX, x)), y: Math.max(0, Math.min(maxY, y)) };
+            return { x: Math.max(minX, Math.min(maxX, x)), y: Math.max(minY, Math.min(maxY, y)) };
         }
 
         focus: root.editing
@@ -203,6 +215,21 @@ PanelWindow {
             }
         }
 
+        // ── Visualizador ──────────────────────────────────────────────────
+        // Solo en edición, y debajo de los widgets. El resto del tiempo tiene
+        // su propia ventana (AudioVisualizer).
+        Loader {
+            active: root.editing && Config.visualizerEnabled
+            sourceComponent: VisualizerEditor {
+                area: canvas
+                screenW: root.screen?.width ?? canvas.width
+                screenH: root.screen?.height ?? canvas.height
+                // Lo que la barra le saca a la capa por arriba o por la izquierda.
+                originX: Config.barPosition === "left" ? Math.min(Theme.bar.reserve, screenW - canvas.width) : 0
+                originY: Config.barPosition === "top" ? Math.min(Theme.bar.reserve, screenH - canvas.height) : 0
+            }
+        }
+
         // ── Widgets ───────────────────────────────────────────────────────
         // Loader en vez de crear todos: un widget apagado no consume nada.
         Loader {
@@ -252,7 +279,7 @@ PanelWindow {
         Rectangle {
             id: toolbar
 
-            readonly property var missing: root.catalog.filter(w => !Config[`widget${w.key}Enabled`])
+            readonly property var missing: root.catalog.filter(w => !Config[root.settingOf(w)])
 
             anchors.horizontalCenter: parent.horizontalCenter
             y: root.editing ? canvas.margin : -height - canvas.margin
@@ -310,7 +337,7 @@ PanelWindow {
                         required property var modelData
                         icon: "add"
                         label: modelData.name
-                        onClicked: Config[`widget${modelData.key}Enabled`] = true
+                        onClicked: Config[root.settingOf(modelData)] = true
                     }
                 }
 

@@ -1,6 +1,7 @@
 import "../../config"
 import "../../services"
 import QtQuick
+import Quickshell
 
 // Monitor del sistema. El estilo (Config.widgetSystemStyle) lo dibuja
 // MonitorFace; un clic abre la pestaña Recursos de la isla.
@@ -20,7 +21,7 @@ DesktopWidget {
             anchors.fill: parent
             enabled: !root.editing
             cursorShape: Qt.PointingHandCursor
-            onClicked: BarControl.openRequested("system", true)
+            onClicked: BarControl.request("system", true, root.QsWindow.window?.screen?.name ?? "")
         }
     }
 }

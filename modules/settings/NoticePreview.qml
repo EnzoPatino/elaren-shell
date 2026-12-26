@@ -1,8 +1,6 @@
 import QtQuick
 import "../../theme"
-import "../../config"
 import "../../components"
-import "../../services"
 import "../bar"
 
 // Vista previa de los avisos de la isla para el selector de estilos, con un

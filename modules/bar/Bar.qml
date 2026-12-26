@@ -43,7 +43,7 @@ PanelWindow {
     color: "transparent"
     // El aviso de volumen o brillo se ve también sobre una pantalla completa.
     // El lanzador en la barra, igual que los otros estilos, va encima de todo.
-    WlrLayershell.layer: drawer || noticeStretch && ["volume", "brightness"].includes(IslandNotices.current.kind) ? WlrLayer.Overlay : WlrLayer.Top
+    WlrLayershell.layer: drawer || noticeStretch && ["volume", "mic", "brightness"].includes(IslandNotices.current.kind) ? WlrLayer.Overlay : WlrLayer.Top
     WlrLayershell.namespace: "elaren-bar"
     WlrLayershell.exclusionMode: ExclusionMode.Ignore
     // Teclado solo con la isla abierta (para Escape).
@@ -141,7 +141,7 @@ PanelWindow {
     }
 
     // ── Avisos (services/IslandNotices) ───────────────────────────────────
-    // Solo en la pantalla enfocada, y no si ya estás usando la barra o la
+    // Solo en la pantalla del puntero, y no si ya estás usando la barra o la
     // isla: ahí el cambio se ve en el propio control.
     property bool noticeOn: false
     readonly property bool noticeStretch: noticeOn && Config.barNoticeStyle !== "avatar"
@@ -150,19 +150,21 @@ PanelWindow {
     function setNotice(on: bool): void {
         if (noticeOn === on) return;
         noticeOn = on;
-        IslandNotices.onScreen = on;
+        const name = screen?.name ?? "";
+        if (on) IslandNotices.shownOn = name;
+        else if (IslandNotices.shownOn === name) IslandNotices.shownOn = "";
     }
 
     Connections {
         target: IslandNotices
         function onShowingChanged(): void { root.refreshNotice(); }
+        function onScreenNameChanged(): void { root.refreshNotice(); }
         // Otro aviso mientras seguía en curso uno que acá no se mostró.
         function onCurrentChanged(): void { if (!root.noticeOn && IslandNotices.showing) root.refreshNotice(); }
     }
 
     function refreshNotice(): void {
-        const focused = Compositor.focusedScreen || (Quickshell.screens[0]?.name ?? "");
-        setNotice(IslandNotices.showing && screen?.name === focused && !islandOpen && !hovering);
+        setNotice(IslandNotices.showing && screen?.name === IslandNotices.screenName && !islandOpen && !hovering);
     }
 
     LazyLoader {
@@ -200,15 +202,13 @@ PanelWindow {
     Behavior on openness { Anim { id: opennessAnim } }
 
     // Atajo de teclado (`qs ipc … call bar toggle <pestaña>`): solo responde
-    // la barra de la pantalla enfocada. Si el compositor no la informa, la
-    // primera pantalla.
+    // la barra de la pantalla pedida (BarControl: la del puntero).
     Connections {
         target: BarControl
-        function onOpenRequested(tab: string, toggle: bool): void {
-            const focused = Compositor.focusedScreen || (Quickshell.screens[0]?.name ?? "");
+        function onOpenRequested(tab: string, toggle: bool, screen: string): void {
             // La isla de otra pantalla se cierra: si no, conserva el teclado
             // exclusivo y las teclas no llegan a la que se abre.
-            if (root.screen?.name !== focused) {
+            if (root.screen?.name !== screen) {
                 root.islandOpen = false;
                 return;
             }

@@ -1,7 +1,10 @@
 # Elaren
 
 <p align="center">
-  <img src="branding/elaren.svg" alt="Logo de Elaren" width="210">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="branding/elaren-logo-oscuro.svg">
+    <img src="branding/elaren-logo-claro.svg" alt="Logo de Elaren" width="240">
+  </picture>
 </p>
 
 <p align="center"><strong>Una shell de escritorio para Wayland, hecha con Quickshell.</strong><br>
@@ -39,9 +42,9 @@ KWin; en Hyprland usa el backend nativo de Quickshell.
 
 ### En KDE Plasma 6
 
-https://github.com/user-attachments/assets/0aace2cf-c530-4b82-ad25-3599179a845b
+[![Ver el video de Elaren en KDE Plasma 6](media/elaren-kde.jpg)](media/elaren-kde.mp4)
 
-_Barra, isla, widgets y ajustes (2:28)._
+_Isla, barra lateral, letra sincronizada, widgets, ajustes y fondos (2:42). Clic en la imagen para ver el video._
 
 ### En Hyprland
 
@@ -284,10 +287,21 @@ forma de vidrio, con pestañas:
   próximos días (con una ciudad elegida en Configuración → Widgets).
 - **Calendario**: rueda para cambiar de mes, clic en un día para ver cuánto falta.
 
-La isla también **avisa**: volumen, brillo, cambio de tema, batería y modos
+La isla también **avisa**: volumen, micrófono silenciado, brillo, cambio de tema, batería y modos
 (cafeína, gaming y perfil de energía). En Configuración → Barra superior se
 elige qué avisar y cómo: **Estirón** (la barra se abre en el medio) o
-**Avatar** (se asoma el personaje con el nivel alrededor).
+**Avatar** (se asoma el personaje con el nivel alrededor). Con más de un
+monitor salen en el que tiene el puntero, igual que la isla al abrirla con un
+atajo.
+
+Para que en Plasma no salgan repetidos con los carteles de KDE, estos se apagan
+con el primer comando y se vuelven a prender con el segundo. Apaga todos,
+también los que Elaren no reemplaza (Wi-Fi, touchpad, distribución del teclado).
+
+```sh
+kwriteconfig6 --notify --file plasmarc --group OSD --key Enabled --type bool false
+kwriteconfig6 --notify --file plasmarc --group OSD --key Enabled --delete
+```
 
 Las pestañas se arrastran para cambiarlas de lugar; la primera es la que se
 abre. Con clic derecho en una (o en Configuración → Barra superior) se agregan
@@ -307,7 +321,8 @@ con el widget de música en modo Letra.
 Cuatro estilos, en Configuración → Lanzador: **Panel** (con secciones, tus
 ventanas abiertas y las apps que más usás), **Barra** (un buscador compacto al
 medio), **Gota** (sale de la barra como la isla) y **Píldoras** (piezas sueltas
-al lado de la barra).
+al lado de la barra). Con más de un monitor, el atajo lo abre en la pantalla
+donde está el puntero.
 
 Escribís lo que querés y Enter lo hace:
 
@@ -364,8 +379,9 @@ Sobre el fondo y debajo de las ventanas (Configuración → Widgets):
 - **Saludo**: buenos días / tardes / noches, con clima y el tema que suena.
 - **Música**: portada, progreso, controles y mini-espectro (solo con un
   reproductor abierto). En modo **Letra** muestra solo la letra sincronizada en
-  tiempo real (línea anterior, actual y siguiente); si no hay letra
-  sincronizada, vuelve a la tarjeta normal.
+  tiempo real, con cuatro estilos: Columna, Karaoke (se rellena mientras se
+  canta), Cartel (un verso enorme) y Máquina (se escribe letra por letra). Si
+  no hay letra sincronizada, vuelve a la tarjeta normal.
 - **Monitor del sistema**: CPU, memoria, temperatura, red y tiempo encendido;
   con mucha carga dice qué programa está consumiendo. Un clic abre Recursos en
   la isla. Cinco estilos: Anillos, Siluetas, Personaje, Pulso y Núcleos.
@@ -387,7 +403,10 @@ la posición se guarda. Se pueden escalar y mostrar con o sin tarjeta de vidrio.
 Widgets → Editar, o `call widgets edit`). Mientras dura, la capa sube por
 encima de las ventanas, los widgets se pueden arrastrar y la esquina
 inferior derecha cambia el tamaño de cada uno, la cruz lo quita, y la barra de
-arriba agrega los que faltan. Esc, un clic en el vacío o **Listo** terminan.
+arriba agrega los que faltan. El visualizador también se acomoda ahí: se
+arrastra, la rueda cambia el largo (en el anillo, el tamaño), el asa de la
+esquina cambia largo y altura, y en el centro tiene los botones para girarlo y
+quitarlo. Esc, un clic en el vacío o **Listo** terminan.
 
 ### Gestor de wallpapers
 
@@ -407,14 +426,17 @@ quieta y los videos se muestran con su miniatura hasta ponerlos.
 Mientras suena música aparece sobre el fondo, sin capturar clics, el
 espectro del audio con el color de la portada. Estilos `wave` (onda),
 `mirror` (espejo), `silk` (seda: cintas que se cruzan), `stems` (tallos:
-líneas finas con un punto) y `pills` (píldoras desde el centro); color de la
-portada, del tema o arcoíris; altura, opacidad, detalle, sensibilidad, grosor
+líneas finas con un punto), `pills` (píldoras desde el centro), `aurora`
+(cortinas de luz que ondulan), `ridges` (cordillera: siluetas que repiten el
+sonido con retraso) y `ring` (anillo: el espectro en círculo); color de la
+portada, del tema o arcoíris; intensidad del color (de suave a saturado y
+casi macizo), altura, opacidad, detalle, sensibilidad, grosor
 de las píldoras y tapitas de los tallos en Configuración → Widgets →
 Visualizador (el estilo, con el mismo selector de vistas previas del reloj).
 
 Va en cualquier lugar de la pantalla y puede crecer hacia cualquier lado. Con
 **Mover** (o `call visualizer place`) se acomoda con el ratón: arrastrar para
-moverlo, rueda para el largo, clic derecho para girarlo; Esc o "Listo"
+moverlo, rueda para el largo (en el anillo, el tamaño), clic derecho para girarlo; Esc o "Listo"
 termina. Con [cava](https://github.com/karlstav/cava) instalado muestra el
 espectro real; sin él, barras moduladas por el nivel de audio de PipeWire.
 

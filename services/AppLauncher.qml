@@ -13,15 +13,49 @@ Singleton {
 
     property bool open: false
 
-    // Pantalla donde se abren los estilos que salen de la barra (Gota y Píldoras).
+    // Pantalla donde se abrió. Se fija al abrir: no salta de monitor mientras
+    // se usa.
     property string screenName: ""
 
-    function toggle(screen = ""): void { open ? hide() : show(screen); }
+    // Sin pantalla explícita (atajo o IPC) se abre en la del puntero: primero
+    // se le pregunta al compositor (en Plasma, a KWin, que tarda unos
+    // milisegundos). Si no contesta a tiempo, se abre igual en la primera.
+    property bool asking: false
+
+    function toggle(screen = ""): void { open || asking ? hide() : show(screen); }
     function show(screen = ""): void {
-        screenName = screen || Compositor.focusedScreen || (Quickshell.screens[0]?.name ?? "");
+        if (open || asking) return;
+        asking = true;
+        if (screen) {
+            reveal(screen);
+            return;
+        }
+        answerTimeout.restart();
+        Compositor.queryFocusedScreen();
+    }
+    function reveal(name: string): void {
+        if (!asking) return;
+        asking = false;
+        answerTimeout.stop();
+        const target = Quickshell.screens.find(s => s.name === name) ?? Quickshell.screens[0];
+        screenName = target?.name ?? "";
         open = true;
     }
-    function hide(): void { open = false; }
+    function hide(): void {
+        asking = false;
+        answerTimeout.stop();
+        open = false;
+    }
+
+    Connections {
+        target: Compositor
+        function onFocusedScreenAnswered(name: string): void { root.reveal(name); }
+    }
+    Timer {
+        id: answerTimeout
+        interval: 400
+        onTriggered: root.reveal("")
+    }
 
     IpcHandler {
         target: "launcher"

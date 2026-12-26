@@ -4,7 +4,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Pipewire
 
-// Salida de audio por defecto (PipeWire).
+// Salida de audio y micrófono por defecto (PipeWire).
 Singleton {
     id: root
 
@@ -12,6 +12,11 @@ Singleton {
     readonly property bool ready: sink?.ready ?? false
     readonly property bool muted: sink?.audio?.muted ?? false
     readonly property real volume: sink?.audio?.volume ?? 0
+
+    // Micrófono: solo si está silenciado (services/IslandNotices).
+    readonly property PwNode source: Pipewire.defaultAudioSource
+    readonly property bool sourceReady: source?.ready ?? false
+    readonly property bool sourceMuted: source?.audio?.muted ?? false
 
     readonly property string icon: {
         if (!ready) return "volume_off";
@@ -36,7 +41,7 @@ Singleton {
     }
 
     PwObjectTracker {
-        objects: [root.sink]
+        objects: [root.sink, root.source]
     }
 
     // Teclas de volumen en Hyprland (ver README):

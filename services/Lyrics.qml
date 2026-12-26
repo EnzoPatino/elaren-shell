@@ -15,6 +15,8 @@ Singleton {
     property bool popupWanted: false
     readonly property bool desktopWanted: Config.widgetMediaEnabled && Config.widgetMediaMode === "lyrics"
         && !GameMode.active
+    // Estos estilos avanzan dentro del verso: necesitan la posición más seguido.
+    readonly property bool smooth: desktopWanted && ["karaoke", "typewriter"].includes(Config.widgetLyricsStyle)
     readonly property bool wanted: popupWanted || desktopWanted
 
     // "idle" | "loading" | "found" | "none"
@@ -42,21 +44,33 @@ Singleton {
     }
 
     Timer {
-        interval: 100
+        interval: root.smooth ? 33 : 100
         repeat: true
         running: root.wanted && root.synced && Media.playing
         onTriggered: root.now = Date.now()
     }
+
+    // Cada línea entra un poquito antes, para leerla a tiempo.
+    readonly property real lead: 0.15
 
     // Índice de la línea que está sonando (-1 antes de la primera).
     readonly property int currentIndex: {
         if (!synced) return -1;
         let index = -1;
         for (let i = 0; i < lines.length; i++) {
-            if (lines[i].time <= position + 0.15) index = i;
+            if (lines[i].time <= position + lead) index = i;
             else break;
         }
         return index;
+    }
+
+    // Segundos que lleva la línea que suena, y los que faltan desde que empezó
+    // hasta la siguiente (o hasta el final del tema).
+    readonly property real lineElapsed: currentIndex < 0 ? 0 : Math.max(0, position + lead - lines[currentIndex].time)
+    readonly property real lineDuration: {
+        if (currentIndex < 0) return 0;
+        const end = lines[currentIndex + 1]?.time ?? Media.duration;
+        return Math.max(0.1, end - lines[currentIndex].time);
     }
 
     // Tema de la búsqueda en curso. Cambiar de tema mientras corre no la

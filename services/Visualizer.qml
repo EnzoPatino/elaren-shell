@@ -26,12 +26,19 @@ Singleton {
     // El visualizador de escritorio solo se muestra con música sonando (o
     // mientras se lo acomoda con el ratón, con un espectro de demostración).
     // Con la sesión bloqueada el escritorio no se ve: no lo cuenta.
-    readonly property bool desktopActive: Config.visualizerEnabled && !SessionLock.locked && (Media.playing || placing)
+    readonly property bool desktopActive: Config.visualizerEnabled && !SessionLock.locked && (Media.playing || arranging)
 
     // Modo "acomodar": el visualizador se puede arrastrar, estirar y girar.
     property bool placing: false
-    // Sin música, durante el modo acomodar se muestra una animación de demo.
-    readonly property bool demo: placing && !Media.playing
+    onPlacingChanged: if (placing) WidgetEditor.done()
+    Connections {
+        target: WidgetEditor
+        function onEditingChanged() { if (WidgetEditor.editing) root.placing = false; }
+    }
+    // Acomodándolo solo a él o junto con los widgets.
+    readonly property bool arranging: placing || WidgetEditor.editing
+    // Sin música, mientras se lo acomoda se muestra una animación de demo.
+    readonly property bool demo: arranging && !Media.playing
     // Reloj "Sol" del escritorio: sus rayos laten con la música.
     property bool clockActive: false
     // Vistas previas del selector de estilos de Configuración, con música.
@@ -49,9 +56,14 @@ Singleton {
 
     // Estilo del visualizador de escritorio (ver SpectrumView).
     // Se puede cambiar en caliente: qs ipc -p <ruta>/shell.qml call visualizer cycle
-    readonly property list<string> styles: ["wave", "mirror", "silk", "stems", "pills"]
+    readonly property list<string> styles: ["wave", "mirror", "silk", "stems", "pills", "aurora", "ridges", "ring"]
     // Un estilo que ya no existe (barras, bloques, línea) pasa a la onda.
     readonly property string style: styles.includes(Config.visualizerStyle) ? Config.visualizerStyle : "wave"
+    // El anillo ocupa un cuadrado: su tamaño sale de la altura elegida, no del
+    // largo, así volver a otro estilo lo deja como estaba.
+    readonly property bool round: style === "ring"
+    readonly property real ringRatio: 1.6
+    readonly property int ringSize: Math.round(Config.visualizerHeight * ringRatio)
 
     function cycleStyle(): void {
         Config.visualizerStyle = styles[(styles.indexOf(style) + 1) % styles.length];

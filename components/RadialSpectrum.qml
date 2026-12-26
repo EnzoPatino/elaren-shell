@@ -21,6 +21,11 @@ Item {
     property real reach: Math.min(width, height) * 0.12
     property real thickness: Math.max(2, innerRadius * 2 * Math.PI / count * 0.42)
     property color color: Theme.primary
+    // Color según el lugar en el espectro (0 graves … 1 agudos).
+    property var colorAt: () => root.color
+
+    // Opacidad de una barra en silencio; con el volumen llega a 1.
+    property real restOpacity: 0.35
 
     readonly property var samples: active ? Array.from(values ?? []) : []
     readonly property int sampleCount: samples.length
@@ -47,8 +52,8 @@ Item {
                 height: root.thickness + root.reach * spoke.value
                 y: parent.height / 2 - root.innerRadius - height
                 radius: width / 2
-                color: root.color
-                opacity: 0.35 + 0.65 * spoke.value
+                color: root.colorAt(spoke.fold)
+                opacity: root.restOpacity + (1 - root.restOpacity) * spoke.value
             }
         }
     }

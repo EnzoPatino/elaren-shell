@@ -1,6 +1,5 @@
 import QtQuick
 import "../../theme"
-import "../../components"
 import "../launcher"
 
 // Vista previa de un estilo del lanzador para el selector.

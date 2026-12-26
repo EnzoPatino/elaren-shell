@@ -87,7 +87,16 @@ PanelWindow {
         { id: "mirror", name: "Espejo", hint: "Onda doble" },
         { id: "silk", name: "Seda", hint: "Cintas que se cruzan" },
         { id: "stems", name: "Tallos", hint: "Líneas con punto" },
-        { id: "pills", name: "Píldoras", hint: "Desde el centro" }
+        { id: "pills", name: "Píldoras", hint: "Desde el centro" },
+        { id: "aurora", name: "Aurora", hint: "Cortinas de luz" },
+        { id: "ridges", name: "Cordillera", hint: "Montes que se alejan" },
+        { id: "ring", name: "Anillo", hint: "En círculo" }
+    ]
+    readonly property list<var> lyricsStyles: [
+        { id: "column", name: "Columna", hint: "Se desliza", description: "La letra se desliza y el verso que suena se agranda." },
+        { id: "karaoke", name: "Karaoke", hint: "Se va rellenando", description: "El verso se llena de color mientras se canta, con el próximo abajo. El ritmo es aproximado." },
+        { id: "poster", name: "Cartel", hint: "Bien grande", description: "Un solo verso, lo más grande que entre, con las palabras apareciendo de a una." },
+        { id: "typewriter", name: "Máquina", hint: "Letra por letra", description: "El verso se escribe con cursor, y el anterior queda arriba." }
     ]
 
     readonly property list<var> photoStyles: [
@@ -100,7 +109,8 @@ PanelWindow {
     // Qué muestra y qué guarda el selector según el widget.
     readonly property var pickerKinds: ({
         clock: { title: "Estilo del reloj", options: clockStyles, preview: clockPreview },
-        visualizer: { title: "Estilo del visualizador", options: visualizerStyles, preview: spectrumPreview },
+        visualizer: { title: "Estilo del visualizador", options: visualizerStyles, preview: spectrumPreview, columns: 4, ratio: 0.8 },
+        lyrics: { title: "Estilo de la letra", options: lyricsStyles, preview: lyricsPreview, columns: 2, ratio: 0.42 },
         launcher: { title: "Estilo del lanzador", options: launcherStyles, preview: launcherPreview, columns: 3, ratio: 0.8 },
         monitor: { title: "Estilo del monitor", options: monitorStyles, preview: monitorPreview, columns: 3, ratio: 0.68 },
         notice: { title: "Estilo de los avisos", options: noticeStyles, preview: noticePreview },
@@ -110,7 +120,7 @@ PanelWindow {
 
     function pickerCurrent(kind: string): string {
         return kind === "clock" ? Config.widgetClockStyle : kind === "photo" ? Config.widgetPhotoStyle
-            : kind === "weather" ? Config.widgetWeatherStyle : kind === "notice" ? Config.barNoticeStyle : kind === "monitor" ? Config.widgetSystemStyle : kind === "launcher" ? Config.launcherStyle : Visualizer.style;
+            : kind === "weather" ? Config.widgetWeatherStyle : kind === "notice" ? Config.barNoticeStyle : kind === "monitor" ? Config.widgetSystemStyle : kind === "launcher" ? Config.launcherStyle : kind === "lyrics" ? Config.widgetLyricsStyle : Visualizer.style;
     }
 
     function applyPicker(kind: string, id: string): void {
@@ -120,6 +130,7 @@ PanelWindow {
         else if (kind === "notice") Config.barNoticeStyle = id;
         else if (kind === "monitor") Config.widgetSystemStyle = id;
         else if (kind === "launcher") Config.launcherStyle = id;
+        else if (kind === "lyrics") Config.widgetLyricsStyle = id;
         else Config.visualizerStyle = id;
     }
 
@@ -518,7 +529,7 @@ PanelWindow {
             StylePicker {
                 id: picker
 
-                // "clock" | "visualizer" | "photo" | "weather" | "notice" | "monitor" | "launcher" (ver root.pickerKinds)
+                // "clock" | "visualizer" | "photo" | "weather" | "notice" | "monitor" | "launcher" | "lyrics" (ver root.pickerKinds)
                 property string kind: "clock"
                 readonly property var spec: root.pickerKinds[kind]
 
@@ -576,16 +587,44 @@ PanelWindow {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                height: parent.height * 0.6
+                height: parent.height * (spectrumBox.styleId === "ring" ? 1 : 0.6)
                 values: root.previewValues.filter((_, i) => i % 2 === 0)
                 caps: root.previewCaps.filter((_, i) => i % 2 === 0)
                 style: spectrumBox.styleId
                 colorMode: Config.visualizerColor
                 color: root.previewColor
+                intensity: Config.visualizerIntensity
                 barWidth: Config.visualizerBarWidth
                 showCaps: Config.visualizerCaps
                 time: root.previewTime
                 lineWidth: 2
+            }
+        }
+    }
+
+    // Con una letra de ejemplo: la real puede no estar o estar en un silencio.
+    Component {
+        id: lyricsPreview
+
+        Item {
+            id: lyricsBox
+            property string styleId
+
+            readonly property real verse: 3.4
+            readonly property var sample: ["Se prende la noche en el balcón", "y el barrio respira despacio",
+                "bailemos hasta que salga el sol", "que el lunes nos queda lejano"]
+                .map((text, i) => ({ time: i * verse, text }))
+            readonly property real clock: root.previewTime % (sample.length * verse)
+
+            LyricsFace {
+                anchors.centerIn: parent
+                style: lyricsBox.styleId
+                lines: lyricsBox.sample
+                index: Math.floor(lyricsBox.clock / lyricsBox.verse)
+                elapsed: lyricsBox.clock % lyricsBox.verse
+                duration: lyricsBox.verse
+                accent: Media.available ? Media.accent : Theme.primary
+                scale: Math.min(1, lyricsBox.width / implicitWidth, lyricsBox.height / implicitHeight)
             }
         }
     }
@@ -716,6 +755,13 @@ PanelWindow {
                     ]
                     onChosen: value => Config.widgetMediaMode = value
                 }
+                StyleRow {
+                    visible: Config.widgetMediaEnabled && Config.widgetMediaMode === "lyrics"
+                    icon: "style"
+                    title: "Estilo de la letra"
+                    value: root.lyricsStyles.find(o => o.id === Config.widgetLyricsStyle)?.name ?? ""
+                    onPick: root.openPicker("lyrics")
+                }
             }
 
             SettingsCard {
@@ -812,6 +858,18 @@ PanelWindow {
                     ]
                     onChosen: value => Config.visualizerColor = value
                 }
+                SliderRow {
+                    visible: Config.visualizerEnabled
+                    icon: "contrast"
+                    title: "Intensidad"
+                    description: "Qué tan fuerte y lleno se ve el color"
+                    value: Config.visualizerIntensity
+                    from: 0
+                    to: 1
+                    stepSize: 0.05
+                    display: v => Math.round(v * 100) + "%"
+                    onMoved: value => Config.visualizerIntensity = value
+                }
                 SwitchRow {
                     icon: "vertical_align_top"
                     // Solo los tallos tienen tapitas: el punto queda arriba y cae despacio.
@@ -847,13 +905,13 @@ PanelWindow {
                 SliderRow {
                     visible: Config.visualizerEnabled
                     icon: "height"
-                    title: "Altura"
-                    description: "Hasta dónde llega el espectro"
+                    title: Visualizer.round ? "Tamaño" : "Altura"
+                    description: Visualizer.round ? "De lado a lado del anillo" : "Hasta dónde llega el espectro"
                     value: Config.visualizerHeight
                     from: 80
                     to: 480
                     stepSize: 10
-                    display: v => Math.round(v) + " px"
+                    display: v => (Visualizer.round ? Visualizer.ringSize : Math.round(v)) + " px"
                     onMoved: value => Config.visualizerHeight = Math.round(value)
                 }
                 SliderRow {
@@ -889,7 +947,7 @@ PanelWindow {
                 RowBase {
                     icon: "drag_pan"
                     title: "Acomodar con el ratón"
-                    description: "Arrastralo a cualquier lugar; rueda: largo, clic derecho: girar"
+                    description: `Arrastralo a cualquier lugar; rueda: ${Visualizer.round ? "tamaño" : "largo"}, clic derecho: girar`
 
                     ActionButton {
                         label: "Mover"
@@ -1471,6 +1529,14 @@ PanelWindow {
                     description: "Al subirlo, bajarlo o silenciarlo"
                     checked: Config.barNoticeVolume
                     onToggled: value => Config.barNoticeVolume = value
+                }
+                SwitchRow {
+                    visible: Config.barNotices
+                    icon: "mic"
+                    title: "Micrófono"
+                    description: "Al silenciarlo o activarlo"
+                    checked: Config.barNoticeMic
+                    onToggled: value => Config.barNoticeMic = value
                 }
                 SwitchRow {
                     visible: Config.barNotices

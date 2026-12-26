@@ -17,8 +17,8 @@ PanelWindow {
         left: Config.barPosition === "left" || !vertical
         right: Config.barPosition === "right" || !vertical
     }
-    implicitWidth: vertical ? Theme.bar.height + (Config.barDocked ? 0 : 2 * Theme.spacing.large) : 0
-    implicitHeight: vertical ? 0 : Theme.bar.height + (Config.barDocked ? Theme.spacing.large - 2 * Theme.spacing.small : Theme.spacing.large)
+    implicitWidth: vertical ? Theme.bar.reserve : 0
+    implicitHeight: vertical ? 0 : Theme.bar.reserve
     color: "transparent"
     // Si la barra se oculta sola, las ventanas usan toda la pantalla.
     exclusionMode: Config.barAutoHide ? ExclusionMode.Ignore : ExclusionMode.Auto

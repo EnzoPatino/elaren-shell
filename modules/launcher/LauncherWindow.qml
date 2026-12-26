@@ -19,6 +19,7 @@ PanelWindow {
     readonly property bool wanted: AppLauncher.open && ownStyle
     property real progress: 0
 
+    screen: Quickshell.screens.find(s => s.name === AppLauncher.screenName) ?? Quickshell.screens[0]
     anchors {
         top: true
         bottom: true

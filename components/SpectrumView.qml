@@ -14,6 +14,9 @@ import "../theme"
 //   "stems"  líneas finas con un punto en la punta (con tapitas: el punto
 //            queda arriba y cae despacio)
 //   "pills"  píldoras que crecen desde el centro hacia los dos lados
+//   "aurora" cortinas de luz difusa que ondulan (ver AuroraView)
+//   "ridges" siluetas superpuestas, con retraso (ver RidgesView)
+//   "ring"   el espectro en círculo (ver RingView)
 //
 // Solo la capa del estilo elegido trabaja: las demás no leen los valores.
 Item {
@@ -27,6 +30,8 @@ Item {
     // "cover"/"accent" usan `color`; "rainbow" pinta un arcoíris.
     property string colorMode: "accent"
     property color color: Theme.primary
+    // 0 = colores suaves y translúcidos; 1 = saturados y casi macizos.
+    property real intensity: 0
     property real maxHeight: height - 12
     property real barWidth: 0.62     // fracción del hueco de cada píldora
     property bool showCaps: true
@@ -38,8 +43,23 @@ Item {
     readonly property int count: values?.length ?? 0
     readonly property bool rainbow: colorMode === "rainbow"
 
+    // `color` con la intensidad aplicada: es el que se pinta.
+    readonly property color tint: vivid(color)
+
     function colorAt(fraction: real): color {
-        return rainbow ? Qt.hsva(0.75 - fraction * 0.75, 0.55, 1, 1) : root.color;
+        return rainbow ? vivid(Qt.hsva(0.75 - fraction * 0.75, 0.55, 1, 1)) : tint;
+    }
+
+    // Más saturado y algo más luminoso. Los grises se quedan grises.
+    function vivid(c: color): color {
+        const s = c.hsvSaturation;
+        const boost = intensity * Math.min(1, s * 4);
+        return Qt.hsva(Math.max(0, c.hsvHue), s + (1 - s) * 0.65 * boost, c.hsvValue + (1 - c.hsvValue) * 0.3 * intensity, c.a);
+    }
+
+    // Opacidad de un relleno, más cerca de maciza cuanta más intensidad.
+    function firm(alpha: real): real {
+        return alpha + (1 - alpha) * 0.7 * intensity;
     }
 
     // ── Curva suave ───────────────────────────────────────────────────────
@@ -119,7 +139,7 @@ Item {
         // Línea de la cresta
         ShapePath {
             fillColor: "transparent"
-            strokeColor: root.rainbow ? Qt.alpha("white", 0.85) : Qt.lighter(root.color, 1.4)
+            strokeColor: root.rainbow ? Qt.alpha("white", 0.85) : Qt.lighter(root.tint, 1.4)
             strokeWidth: root.lineWidth
             joinStyle: ShapePath.RoundJoin
             capStyle: ShapePath.RoundCap
@@ -130,7 +150,7 @@ Item {
         // En espejo, también la línea de abajo
         ShapePath {
             fillColor: "transparent"
-            strokeColor: !waveLayer.isMirror ? "transparent" : root.rainbow ? Qt.alpha("white", 0.85) : Qt.lighter(root.color, 1.4)
+            strokeColor: !waveLayer.isMirror ? "transparent" : root.rainbow ? Qt.alpha("white", 0.85) : Qt.lighter(root.tint, 1.4)
             strokeWidth: root.lineWidth
             joinStyle: ShapePath.RoundJoin
             capStyle: ShapePath.RoundCap
@@ -144,19 +164,19 @@ Item {
             y1: waveLayer.centerLine - waveLayer.reach
             x2: 0
             y2: waveLayer.isMirror ? waveLayer.centerLine + waveLayer.reach : waveLayer.centerLine
-            GradientStop { position: 0; color: Qt.alpha(Qt.lighter(root.color, 1.2), 0.75) }
-            GradientStop { position: waveLayer.isMirror ? 0.5 : 1; color: Qt.alpha(root.color, waveLayer.isMirror ? 0.35 : 0.08) }
-            GradientStop { position: 1; color: Qt.alpha(Qt.lighter(root.color, 1.2), waveLayer.isMirror ? 0.75 : 0.08) }
+            GradientStop { position: 0; color: Qt.alpha(Qt.lighter(root.tint, 1.2), root.firm(0.75)) }
+            GradientStop { position: waveLayer.isMirror ? 0.5 : 1; color: Qt.alpha(root.tint, root.firm(waveLayer.isMirror ? 0.35 : 0.08)) }
+            GradientStop { position: 1; color: waveLayer.isMirror ? Qt.alpha(Qt.lighter(root.tint, 1.2), root.firm(0.75)) : Qt.alpha(root.tint, root.firm(0.08)) }
         }
 
         LinearGradient {
             id: rainbowFill
             x1: 0; y1: 0; x2: waveLayer.width; y2: 0
-            GradientStop { position: 0.0; color: Qt.alpha(Qt.hsva(0.75, 0.55, 1, 1), 0.55) }
-            GradientStop { position: 0.25; color: Qt.alpha(Qt.hsva(0.56, 0.55, 1, 1), 0.55) }
-            GradientStop { position: 0.5; color: Qt.alpha(Qt.hsva(0.38, 0.55, 1, 1), 0.55) }
-            GradientStop { position: 0.75; color: Qt.alpha(Qt.hsva(0.18, 0.55, 1, 1), 0.55) }
-            GradientStop { position: 1.0; color: Qt.alpha(Qt.hsva(0.0, 0.55, 1, 1), 0.55) }
+            GradientStop { position: 0.0; color: Qt.alpha(root.vivid(Qt.hsva(0.75, 0.55, 1, 1)), root.firm(0.55)) }
+            GradientStop { position: 0.25; color: Qt.alpha(root.vivid(Qt.hsva(0.56, 0.55, 1, 1)), root.firm(0.55)) }
+            GradientStop { position: 0.5; color: Qt.alpha(root.vivid(Qt.hsva(0.38, 0.55, 1, 1)), root.firm(0.55)) }
+            GradientStop { position: 0.75; color: Qt.alpha(root.vivid(Qt.hsva(0.18, 0.55, 1, 1)), root.firm(0.55)) }
+            GradientStop { position: 1.0; color: Qt.alpha(root.vivid(Qt.hsva(0.0, 0.55, 1, 1)), root.firm(0.55)) }
         }
     }
 
@@ -200,22 +220,22 @@ Item {
         // Relleno de cada cinta y, encima, su borde.
         ShapePath {
             strokeColor: "transparent"
-            fillColor: Qt.alpha(root.colorAt(0 / 2), 0.34)
+            fillColor: Qt.alpha(root.colorAt(0 / 2), root.firm(0.34))
             PathPolyline { path: silkLayer.paths[0].fill }
         }
         ShapePath {
             strokeColor: "transparent"
-            fillColor: Qt.alpha(root.colorAt(1 / 2), 0.26)
+            fillColor: Qt.alpha(root.colorAt(1 / 2), root.firm(0.26))
             PathPolyline { path: silkLayer.paths[1].fill }
         }
         ShapePath {
             strokeColor: "transparent"
-            fillColor: Qt.alpha(root.colorAt(2 / 2), 0.18)
+            fillColor: Qt.alpha(root.colorAt(2 / 2), root.firm(0.18))
             PathPolyline { path: silkLayer.paths[2].fill }
         }
         ShapePath {
             fillColor: "transparent"
-            strokeColor: Qt.alpha(Qt.lighter(root.colorAt(0 / 2), 1.3), 0.8)
+            strokeColor: Qt.alpha(Qt.lighter(root.colorAt(0 / 2), 1.3), root.firm(0.8))
             strokeWidth: Math.max(1, root.lineWidth * 0.6)
             joinStyle: ShapePath.RoundJoin
             capStyle: ShapePath.RoundCap
@@ -223,7 +243,7 @@ Item {
         }
         ShapePath {
             fillColor: "transparent"
-            strokeColor: Qt.alpha(Qt.lighter(root.colorAt(1 / 2), 1.3), 0.8)
+            strokeColor: Qt.alpha(Qt.lighter(root.colorAt(1 / 2), 1.3), root.firm(0.8))
             strokeWidth: Math.max(1, root.lineWidth * 0.6)
             joinStyle: ShapePath.RoundJoin
             capStyle: ShapePath.RoundCap
@@ -231,11 +251,64 @@ Item {
         }
         ShapePath {
             fillColor: "transparent"
-            strokeColor: Qt.alpha(Qt.lighter(root.colorAt(2 / 2), 1.3), 0.8)
+            strokeColor: Qt.alpha(Qt.lighter(root.colorAt(2 / 2), 1.3), root.firm(0.8))
             strokeWidth: Math.max(1, root.lineWidth * 0.6)
             joinStyle: ShapePath.RoundJoin
             capStyle: ShapePath.RoundCap
             PathPolyline { path: silkLayer.paths[2].edge }
+        }
+    }
+
+    // ── aurora ────────────────────────────────────────────────────────────
+    Loader {
+        anchors.fill: parent
+        opacity: root.style === "aurora" ? 1 : 0
+        active: opacity > 0.01
+
+        Behavior on opacity { Anim { duration: Theme.anim.slow } }
+
+        sourceComponent: AuroraView {
+            values: root.values
+            color: root.tint
+            intensity: root.intensity
+            rainbow: root.rainbow
+            colorAt: root.colorAt
+            maxHeight: root.maxHeight
+            time: root.time
+        }
+    }
+
+    // ── ridges ──────────────────────────────────────────────────────────────
+    Loader {
+        anchors.fill: parent
+        opacity: root.style === "ridges" ? 1 : 0
+        active: opacity > 0.01
+
+        Behavior on opacity { Anim { duration: Theme.anim.slow } }
+
+        sourceComponent: RidgesView {
+            values: root.values
+            color: root.tint
+            intensity: root.intensity
+            colorAt: root.colorAt
+            maxHeight: root.maxHeight
+            time: root.time
+        }
+    }
+
+    // ── ring ────────────────────────────────────────────────────────────────
+    Loader {
+        anchors.fill: parent
+        opacity: root.style === "ring" ? 1 : 0
+        active: opacity > 0.01
+
+        Behavior on opacity { Anim { duration: Theme.anim.slow } }
+
+        sourceComponent: RingView {
+            values: root.values
+            color: root.tint
+            intensity: root.intensity
+            colorAt: root.colorAt
         }
     }
 
@@ -278,8 +351,8 @@ Item {
                     height: root.maxHeight * bar.value
                     radius: 1
                     gradient: Gradient {
-                        GradientStop { position: 0; color: Qt.alpha(bar.tint, 0.9) }
-                        GradientStop { position: 1; color: Qt.alpha(bar.tint, 0) }
+                        GradientStop { position: 0; color: Qt.alpha(bar.tint, root.firm(0.9)) }
+                        GradientStop { position: 1; color: Qt.alpha(bar.tint, root.firm(0)) }
                     }
                 }
 
@@ -304,7 +377,7 @@ Item {
                     y: barsLayer.centerLine - height / 2
                     radius: width / 2
                     color: bar.tint
-                    opacity: 0.55 + 0.45 * bar.value
+                    opacity: root.firm(0.55 + 0.45 * bar.value)
                 }
             }
         }

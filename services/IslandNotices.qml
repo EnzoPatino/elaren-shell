@@ -3,7 +3,7 @@ import QtQuick
 import Quickshell
 import "../config"
 
-// Avisos de la isla: volumen, brillo, cambio de tema, batería y modos. Acá se
+// Avisos de la isla: volumen, micrófono, brillo, cambio de tema, batería y modos. Acá se
 // decide qué avisar y cuándo; lo muestra cada barra (modules/bar/Bar.qml) con
 // el estilo de Config.barNoticeStyle.
 //
@@ -16,15 +16,36 @@ Singleton {
 
     property bool showing: false
     property var current: ({ kind: "", icon: "", title: "", detail: "", value: -1, on: null, mood: "" })
-    // Alguna barra lo está mostrando (los widgets de la barra no lo repiten).
-    property bool onScreen: false
+    // Pantalla donde va el aviso: la del puntero.
+    property string screenName: ""
+    // Pantalla de la barra que lo está mostrando, "" si ninguna (los widgets
+    // de la barra no lo repiten).
+    property string shownOn: ""
+    readonly property bool onScreen: shownOn !== ""
 
     function push(notice: var): void {
         if (!Config.barNotices || SessionLock.locked) return;
         current = Object.assign({ kind: "", icon: "", title: "", detail: "", value: -1, on: null, mood: "" }, notice);
-        showing = true;
         hideTimer.interval = notice.time ?? 2000;
-        hideTimer.restart();
+        if (showing) hideTimer.restart();
+        locate();
+    }
+
+    // Averigua dónde mostrarlo y recién ahí lo muestra. Si ya está a la vista
+    // vuelve a preguntar, por si el puntero cambió de monitor, pero no en cada
+    // paso del volumen con la tecla apretada.
+    property bool locating: false
+    property real locatedAt: 0
+    function locate(): void {
+        if (locating || showing && Date.now() - locatedAt < 300) return;
+        locating = true;
+        Compositor.withFocusedScreen(name => {
+            locating = false;
+            locatedAt = Date.now();
+            screenName = name;
+            showing = true;
+            hideTimer.restart();
+        });
     }
 
     Timer {
@@ -41,6 +62,7 @@ Singleton {
             root.lastTrack = root.trackKey;
             root.rememberBattery();
             root.checkVolume();
+            root.checkMic();
             root.checkBrightness();
             root.primed = true;
         }
@@ -76,6 +98,32 @@ Singleton {
         function onMutedChanged(): void { Qt.callLater(root.checkVolume); }
         function onReadyChanged(): void { Qt.callLater(root.checkVolume); }
         function onSinkChanged(): void { Qt.callLater(root.checkVolume); }
+    }
+
+    // ── Micrófono ─────────────────────────────────────────────────────────
+    // Solo al silenciarlo o activarlo: el nivel lo mueven solas las apps de
+    // llamadas, y sería un aviso tras otro.
+    property var lastSource: null
+    property bool lastMicMuted: false
+
+    function checkMic(): void {
+        if (!Audio.sourceReady) {
+            lastSource = null;
+            return;
+        }
+        const muted = Audio.sourceMuted;
+        const changed = muted !== lastMicMuted && lastSource === Audio.source;
+        lastSource = Audio.source;
+        lastMicMuted = muted;
+        if (!changed || !primed || !Config.barNoticeMic) return;
+        push({ kind: "mic", icon: muted ? "mic_off" : "mic", title: muted ? "Micrófono silenciado" : "Micrófono activado",
+               on: !muted, mood: muted ? "mute" : "happy" });
+    }
+    Connections {
+        target: Audio
+        function onSourceMutedChanged(): void { Qt.callLater(root.checkMic); }
+        function onSourceReadyChanged(): void { Qt.callLater(root.checkMic); }
+        function onSourceChanged(): void { Qt.callLater(root.checkMic); }
     }
 
     // ── Brillo ────────────────────────────────────────────────────────────
