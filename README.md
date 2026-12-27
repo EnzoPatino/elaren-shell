@@ -42,9 +42,9 @@ KWin; en Hyprland usa el backend nativo de Quickshell.
 
 ### En KDE Plasma 6
 
-[![Ver el video de Elaren en KDE Plasma 6](media/elaren-kde.jpg)](media/elaren-kde.mp4)
+https://github.com/user-attachments/assets/ca7eb636-3c93-4779-947e-93ae2d4aa6ca
 
-_Isla, barra lateral, letra sincronizada, widgets, ajustes y fondos (2:42). Clic en la imagen para ver el video._
+_Isla, barra lateral, letra sincronizada, widgets, ajustes y fondos (2:42)._
 
 ### En Hyprland
 
