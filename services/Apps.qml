@@ -31,11 +31,23 @@ Singleton {
         return (id ?? "").toLowerCase().replace(/\.desktop$/, "");
     }
 
-    function entry(appId: string): DesktopEntry {
-        // byId no avisa los cambios: leer la lista hace que quien use esto se
-        // recalcule cuando cargan, se instalan o se sacan aplicaciones.
+    // appId → app (o null). Buscarla no es gratis y se pide en cada cambio de
+    // ventanas. byId no avisa los cambios: leer la lista arma un caché nuevo
+    // (y recalcula a quien use `entry`) cuando cargan, se instalan o se sacan
+    // aplicaciones.
+    readonly property var entryCache: {
         DesktopEntries.applications.values;
-        return DesktopEntries.byId(appId) ?? DesktopEntries.heuristicLookup(appId);
+        return new Map();
+    }
+
+    function entry(appId: string): DesktopEntry {
+        const cache = entryCache;
+        let found = cache.get(appId);
+        if (found === undefined) {
+            found = DesktopEntries.byId(appId) ?? DesktopEntries.heuristicLookup(appId) ?? null;
+            cache.set(appId, found);
+        }
+        return found;
     }
 
     // El .desktop de una app fijada, o null si no está instalada. La búsqueda

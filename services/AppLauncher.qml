@@ -134,23 +134,40 @@ Singleton {
         return false;
     }
 
-    // Cuánto coincide un texto con la búsqueda (0 = nada). `extra`: otras
-    // palabras por las que también se lo puede encontrar.
-    function textScore(text: string, extra: var, query: string): real {
+    // Un texto listo para buscar: sin tildes y partido en palabras. `extra`:
+    // otras palabras por las que también se lo puede encontrar.
+    function prepare(text: string, extra: var): var {
         const name = normalize(text);
-        if (name === query) return 100;
-        if (name.startsWith(query)) return 80;
-        if (name.split(/[\s\-_.]+/).some(w => w.startsWith(query))) return 65;
-        if (name.includes(query)) return 50;
         const others = extra.map(normalize);
-        if (others.some(t => t.split(/[\s\-_.;,]+/).some(w => w.startsWith(query)))) return 35;
-        if (query.length >= 4 && others.some(t => t.includes(query))) return 25;
+        return { name, words: name.split(/[\s\-_.]+/), others, otherWords: [].concat(...others.map(t => t.split(/[\s\-_.;,]+/))) };
+    }
+
+    // Cuánto coincide un texto ya preparado con la búsqueda (0 = nada).
+    function matchScore(text: var, query: string): real {
+        if (text.name === query) return 100;
+        if (text.name.startsWith(query)) return 80;
+        if (text.words.some(w => w.startsWith(query))) return 65;
+        if (text.name.includes(query)) return 50;
+        if (text.otherWords.some(w => w.startsWith(query))) return 35;
+        if (query.length >= 4 && text.others.some(t => t.includes(query))) return 25;
         return 0;
     }
 
+    function textScore(text: string, extra: var, query: string): real {
+        return matchScore(prepare(text, extra), query);
+    }
+
+    function prepareApp(app: var): var {
+        return prepare(app.name, [app.genericName, app.comment, app.id, ...(app.keywords ?? [])]);
+    }
+
+    // id → textos de cada app, preparados una vez y no en cada tecla.
+    readonly property var preparedApps: new Map(apps.map(app => [app.id, prepareApp(app)]))
+
     function score(app: var, query: string): real {
-        let best = textScore(app.name, [app.genericName, app.comment, app.id, ...(app.keywords ?? [])], query);
-        if (best === 0 && query.length >= 2 && isSubsequence(query, normalize(app.name))) best = 15;
+        const text = preparedApps.get(app.id) ?? prepareApp(app);
+        let best = matchScore(text, query);
+        if (best === 0 && query.length >= 2 && isSubsequence(query, text.name)) best = 15;
         // Las apps que más usás suben un poco en el ranking.
         return best > 0 ? best + Math.min(10, launchCount(app)) : 0;
     }
