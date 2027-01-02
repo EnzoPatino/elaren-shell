@@ -12,7 +12,9 @@ Singleton {
     readonly property string separator: "__separator__"
 
     readonly property list<string> dockIds: {
-        const ids = [...Config.pinnedApps];
+        // Las fijadas que no están instaladas no se muestran (salvo que tengan
+        // ventanas: entran con las abiertas). La lista guardada no se toca.
+        const ids = Config.pinnedApps.filter(id => installedEntry(id) !== null);
         const known = new Set(ids.map(id => key(id)));
         const extra = [];
         for (const w of Compositor.windows) {
@@ -22,7 +24,7 @@ Singleton {
                 extra.push(w.appId);
             }
         }
-        return extra.length > 0 ? [...ids, separator, ...extra] : ids;
+        return ids.length > 0 && extra.length > 0 ? [...ids, separator, ...extra] : [...ids, ...extra];
     }
 
     function key(id: string): string {
@@ -30,7 +32,25 @@ Singleton {
     }
 
     function entry(appId: string): DesktopEntry {
+        // byId no avisa los cambios: leer la lista hace que quien use esto se
+        // recalcule cuando cargan, se instalan o se sacan aplicaciones.
+        DesktopEntries.applications.values;
         return DesktopEntries.byId(appId) ?? DesktopEntries.heuristicLookup(appId);
+    }
+
+    // El .desktop de una app fijada, o null si no está instalada. La búsqueda
+    // aproximada solo vale si es la misma app con otro nombre ("firefox" →
+    // "org.mozilla.firefox"); si no, puede devolver una distinta.
+    function installedEntry(id: string): DesktopEntry {
+        const found = entry(id);
+        return found && (key(found.id) === key(id) || key(found.id).endsWith("." + key(id))) ? found : null;
+    }
+
+    // Id con el que está fijada la app de un icono del dock ("" si no está).
+    function pinnedId(appId: string): string {
+        const windows = windowsFor(appId);
+        return Config.pinnedApps.find(id => key(id) === key(appId))
+            ?? Config.pinnedApps.find(id => windows.some(w => matches(id, w))) ?? "";
     }
 
     // Id del .desktop que corresponde a un appId de ventana (si se encuentra).
@@ -59,6 +79,11 @@ Singleton {
 
     function isPinned(appId: string): bool {
         return Config.pinnedApps.some(id => key(id) === key(appId));
+    }
+
+    function setPinned(appId: string, pinned: bool): void {
+        const others = Config.pinnedApps.filter(id => key(id) !== key(appId));
+        Config.pinnedApps = pinned ? [...others, appId] : others;
     }
 
     function launch(appId: string): void {

@@ -50,16 +50,11 @@ Singleton {
         return entry.windowId ? Compositor.captions[entry.windowId] ?? "" : entry.detail;
     }
 
-    function setPinned(id: string, pinned: bool): void {
-        const others = Config.pinnedApps.filter(p => Apps.key(p) !== Apps.key(id));
-        Config.pinnedApps = pinned ? [...others, id] : others;
-    }
-
     function appItem(app: var): var {
         const windows = windowsByApp[app.id] ?? [];
         const pinned = Apps.isPinned(app.id);
         const open = { label: windows.length > 0 ? "Abrir otra" : "Abrir", run: () => AppLauncher.launch(app) };
-        const pin = { label: pinned ? "Quitar del dock" : "Fijar en el dock", run: () => setPinned(app.id, !pinned) };
+        const pin = { label: pinned ? "Quitar del dock" : "Fijar en el dock", run: () => Apps.setPinned(app.id, !pinned) };
         return item({
             key: "app:" + app.id, app: app.icon, name: app.name, kind: windows.length > 0 ? "Abierta" : "App",
             windowId: windows[0]?.id ?? "", detail: app.genericName || app.comment || "",
@@ -86,7 +81,7 @@ Singleton {
     // Para el inicio: las más usadas y, si faltan, las fijadas y el resto.
     readonly property var homeApps: {
         const seen = new Set();
-        const pinned = Config.pinnedApps.map(id => Apps.entry(id)).filter(e => e && !e.noDisplay);
+        const pinned = Config.pinnedApps.map(id => Apps.installedEntry(id)).filter(e => e && !e.noDisplay);
         return [...AppLauncher.frequent, ...pinned, ...AppLauncher.apps]
             .filter(app => !seen.has(app.id) && seen.add(app.id)).slice(0, 24).map(appItem);
     }

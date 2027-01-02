@@ -95,6 +95,16 @@ QtObject {
     }
     readonly property BarMetrics bar: BarMetrics {}
 
+    component DockMetrics: QtObject {
+        readonly property int padding: 8
+        readonly property int indicatorSpace: 4 // aire extra bajo los íconos para los puntos
+        readonly property int bottomGap: 8
+        property bool autoHide: false
+        // Lugar que les saca a las ventanas cuando no se oculta (ver DockReserve).
+        readonly property int reserve: Config.dockIconSize + 2 * padding + indicatorSpace + bottomGap
+    }
+    readonly property DockMetrics dock: DockMetrics { autoHide: root.gaming || Config.dockAutoHide }
+
     // ── Tipografía ────────────────────────────────────────────────────────
     component Fonts: QtObject {
         readonly property string family: "Inter, Noto Sans, sans-serif"

@@ -13,6 +13,7 @@ import "modules/settings"
 import "modules/wallpaper"
 import "config"
 import "services"
+import "theme"
 
 // Elaren — punto de entrada. Fondo, barra y dock en cada pantalla.
 ShellRoot {
@@ -29,10 +30,10 @@ ShellRoot {
 
     // Servicios con IPC propio que ningún módulo visible instancia de
     // entrada: se crean acá para que `qs ipc call gamemode …` y
-    // `… lockscreen …` y `… bar …` respondan desde el arranque, para mantener
+    // `… lockscreen …`, `… bar …` y `… caffeine …` respondan desde el arranque, para mantener
     // sincronizada la pantalla de bloqueo y para que los colores sigan al
     // fondo de pantalla (Configuración → Apariencia).
-    readonly property list<QtObject> eagerServices: [GameMode, LockScreen, SessionLock, BarControl, WallpaperColors]
+    readonly property list<QtObject> eagerServices: [GameMode, LockScreen, SessionLock, BarControl, WallpaperColors, Caffeine]
 
     // Capturador de pantalla de Hyprland (services/ScreenCapture.qml): una
     // ventana por pantalla que interviene, solo mientras se captura.
@@ -110,6 +111,15 @@ ShellRoot {
             // Animaciones de bloquear / suspender / salir / reiniciar / apagar
             PowerOverlay {
                 screen: perScreen.modelData
+            }
+
+            // El lugar del dock, aparte de su ventana (ver DockReserve).
+            LazyLoader {
+                active: Config.dockEnabled && !Theme.dock.autoHide
+
+                DockReserve {
+                    screen: perScreen.modelData
+                }
             }
 
             LazyLoader {

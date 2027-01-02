@@ -99,6 +99,8 @@ Opcionales:
 | Modo gaming automático por juego | Feral GameMode (`gamemode`) |
 | Botón de Bluetooth | `bluez` con el servicio `bluetooth` activo (Plasma ya lo trae) |
 | Botón de perfil de energía | `power-profiles-daemon` o `tuned-ppd` (Plasma ya trae uno de los dos) |
+| Indicador de red | NetworkManager, con `nmcli` (sin él no se muestra; Plasma ya lo trae) |
+| Ajustes de red, Bluetooth y energía, y botón "Monitor" | `kcmshell6` y `plasma-systemmonitor` (sin ellos esos accesos se desactivan) |
 | Capturas en Hyprland | `wl-copy` y `notify-send` para copiar y avisar (la captura es propia de Elaren) |
 | Bloqueo en Hyprland | `busctl`, `gdbus` y `systemd-inhibit` |
 | Pantalla de bloqueo en Plasma | `kscreenlocker` y `systemd --user` |
@@ -345,16 +347,20 @@ Escribís lo que querés y Enter lo hace:
 ### Dock y fondo
 
 - **Dock**: apps fijadas y abiertas. Clic abre, alterna o rota entre
-  ventanas; clic medio abre otra instancia. Se esconde solo y aparece al tocar
-  el borde inferior. Tamaño y comportamiento en
+  ventanas; clic medio abre otra instancia. Clic derecho: abrir otra, cerrar
+  una ventana, y fijar o quitar la app del dock. Se esconde solo y aparece al
+  tocar el borde inferior. Tamaño y comportamiento en
   Configuración → Dock. Durante Gaming se oculta al dejar de usarlo y aparece
   al acercar el cursor al borde inferior o al dock; conserva los clics y no
-  activa los efectos de ampliación.
+  activa los efectos de ampliación. Las apps fijadas que no están instaladas no
+  se muestran (siguen en la lista).
 - **Fondo**: en una sesión de Plasma normal el fondo lo sigue dibujando
   Plasma. Si `plasmashell` no está corriendo (o en Hyprland), lo dibuja
   Elaren, con el wallpaper configurado en Plasma o el de
   `ELAREN_WALLPAPER=/ruta/imagen.jpg`. Zoom al arrancar, fundido al cambiar y
-  paralaje entre escritorios.
+  paralaje entre escritorios. Un fondo de video que dibuje Elaren se pausa en
+  modo gaming y, en cada monitor, mientras una ventana a pantalla completa lo
+  tapa.
 - **skwd-wall**: si su daemon (`skwd-walld`) está activo y no hay
   `plasmashell`, `run.sh` lo pasa a modo standalone mientras Elaren corre y lo
   restaura al salir. Se controla con `ELAREN_SKWD_STANDALONE=0` y
@@ -574,6 +580,7 @@ cambiar o quitar cada combinación desde esta página.
 | `brightness` | `up`, `down`, `set <0-100>`, `get` | `call brightness up` |
 | `screenshot` | `region`, `fullscreen`, `window`, `monitor` | `call screenshot region` |
 | `gamemode` | `toggle`, `enable`, `disable`, `status` | `call gamemode toggle` |
+| `caffeine` | `toggle`, `on`, `off`, `status` (la pantalla no se apaga ni se bloquea) | `call caffeine on` |
 | `visualizer` | `cycle`, `setStyle <estilo>`, `place`, `done`, `setDirection <dir>` | `call visualizer setStyle wave` |
 | `widgets` | `edit`, `done`, `toggle` (modo edición del escritorio) | `call widgets edit` |
 | `wallpapers` | `toggle`, `open`, `close` (gestor de wallpapers) | `call wallpapers toggle` |

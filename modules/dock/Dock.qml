@@ -13,20 +13,21 @@ import "../../services"
 //
 // - Apps fijadas (Config.pinnedApps) + apps abiertas, separadas por una línea.
 // - Clic: abre la app, o alterna/rota entre sus ventanas. Medio: nueva instancia.
+//   Derecho: menú (DockMenu.qml).
 // - Se esconde solo y aparece al tocar el borde inferior. En modo Gaming se
 //   oculta cuando no se usa y vuelve al acercar el cursor.
 PanelWindow {
     id: dock
 
     readonly property int iconSize: Config.dockIconSize
-    readonly property int padding: 8
+    readonly property int padding: Theme.dock.padding
     readonly property int spacing: 8
-    readonly property int bottomGap: 8
-    readonly property bool autoHideActive: Theme.gaming || Config.dockAutoHide
+    readonly property int bottomGap: Theme.dock.bottomGap
+    readonly property bool autoHideActive: Theme.dock.autoHide
     readonly property int tooltipSpace: Theme.gaming ? 0 : 40
 
     readonly property int separatorWidth: 13
-    readonly property int indicatorSpace: 4 // aire extra bajo los iconos para los puntos
+    readonly property int indicatorSpace: Theme.dock.indicatorSpace
 
     // Realce al pasar el ratón: escala del icono bajo el cursor, de sus
     // vecinos inmediatos y cuánto sube. Los valores dejan aire suficiente
@@ -92,24 +93,31 @@ PanelWindow {
     readonly property bool desktopEmpty: Compositor.connected
         && Compositor.windowsOn(Compositor.currentDesktop).every(w => w.minimized)
     readonly property bool shown: autoHideActive
-        ? hovering || triggerHovering || lingering || (!Theme.gaming && peeking)
+        ? menu.open || hovering || triggerHovering || lingering || (!Theme.gaming && peeking)
         : true
 
+    // Con el menú abierto la ventana ocupa la pantalla y recibe todos los
+    // clics (para cerrarlo) y el teclado (Escape).
     anchors {
+        top: menu.open
         bottom: true
         left: true
         right: true
     }
     implicitHeight: tooltipSpace + headroom + iconSize + padding * 2 + indicatorSpace + bottomGap
     color: "transparent"
-    exclusionMode: autoHideActive ? ExclusionMode.Ignore : ExclusionMode.Normal
-    exclusiveZone: autoHideActive ? 0 : iconSize + padding * 2 + indicatorSpace + bottomGap
+    // No reserva nada: de eso se ocupa DockReserve. Con zona 0 el compositor la
+    // acomoda por encima de las reservas (la de la barra y la del dock), así que
+    // con el dock fijo el margen negativo la devuelve a su lugar.
+    exclusionMode: ExclusionMode.Normal
+    margins.bottom: autoHideActive ? 0 : -Theme.dock.reserve
     WlrLayershell.namespace: "elaren-dock"
-    WlrLayershell.layer: WlrLayer.Top
+    WlrLayershell.layer: menu.open ? WlrLayer.Overlay : WlrLayer.Top
+    WlrLayershell.keyboardFocus: menu.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
     // Solo la zona del dock (o una franja en el borde si está oculto) recibe
     // eventos; el resto de la ventana deja pasar los clics.
-    mask: Region { item: dock.shown ? zone : trigger }
+    mask: Region { item: menu.open ? content : dock.shown ? zone : trigger }
 
     // Al arrancar se muestra un momento para que se sepa que existe.
     Timer {
@@ -295,11 +303,19 @@ PanelWindow {
                         SequentialAnimation {
                             id: bounceAnim
                             loops: 3
-                            Anim { target: bounce; property: "y"; to: -dock.iconSize * 0.35; duration: 260; easing.bezierCurve: Theme.anim.emphasizedDecel }
-                            Anim { target: bounce; property: "y"; to: 0; duration: 260; easing.bezierCurve: Theme.anim.emphasizedAccel }
+                            Anim { target: bounce; property: "y"; to: -dock.iconSize * 0.35; duration: Theme.anim.normal; easing.bezierCurve: Theme.anim.emphasizedDecel }
+                            Anim { target: bounce; property: "y"; to: 0; duration: Theme.anim.normal; easing.bezierCurve: Theme.anim.emphasizedAccel }
                         }
 
                         onRunningChanged: if (running && bounceAnim.running) bounceAnim.loops = 1
+
+                        // "Abrir" desde el menú: el mismo rebote que al hacer clic.
+                        Connections {
+                            target: menu
+                            function onLaunched(appId: string): void {
+                                if (appId === item.modelData) item.bounceIcon();
+                            }
+                        }
 
                         function bounceIcon(): void {
                             if (Theme.anim.scale <= 0) return;
@@ -339,11 +355,15 @@ PanelWindow {
                             anchors.topMargin: -dock.headroom
                             anchors.leftMargin: -dock.spacing / 2
                             anchors.rightMargin: -dock.spacing / 2
-                            acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                            acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
                             cursorShape: Qt.PointingHandCursor
 
                             onClicked: event => {
-                                if (event.button === Qt.MiddleButton) {
+                                if (event.button === Qt.RightButton) {
+                                    // Justo encima del icono elevado
+                                    const top = background.y + dock.padding - dock.headroom - 8;
+                                    menu.popup(item.modelData, item.mapToItem(content, item.width / 2, 0).x, content.height - top);
+                                } else if (event.button === Qt.MiddleButton) {
                                     Apps.launch(item.modelData);
                                     item.bounceIcon();
                                 } else if (Apps.activate(item.modelData)) {
@@ -381,7 +401,7 @@ PanelWindow {
             color: Theme.surfaceHigh
             border.color: Theme.outline
             border.width: 1
-            opacity: !Theme.gaming && target && dock.hovering && dock.slide > 0.9 ? 1 : 0
+            opacity: !Theme.gaming && !menu.open && target && dock.hovering && dock.slide > 0.9 ? 1 : 0
             scale: opacity > 0.5 ? 1 : 0.85
             transform: Translate { y: tooltip.opacity > 0.5 ? 0 : 4; Behavior on y { Anim { duration: Theme.anim.fast } } }
 
@@ -396,6 +416,17 @@ PanelWindow {
                 font.weight: Font.Medium
                 animate: true
                 text: tooltip.text
+            }
+        }
+
+        DockMenu {
+            id: menu
+            anchors.fill: parent
+            // Al cerrarse, el dock espera un momento antes de esconderse.
+            onOpenChanged: {
+                if (open) return;
+                dock.lingering = true;
+                lingerTimer.restart();
             }
         }
     }
