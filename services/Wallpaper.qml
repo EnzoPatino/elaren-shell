@@ -323,11 +323,18 @@ Singleton {
         }
     }
 
+    // En modo gaming no se consulta; al salir, una vez.
     Timer {
-        interval: 15000
+        interval: 60000
         repeat: true
-        running: Config.wallpaperProvider === "auto"
+        running: Config.wallpaperProvider === "auto" && !GameMode.active
         onTriggered: providerProbe.running = true
+    }
+    Connections {
+        target: GameMode
+        function onActiveChanged(): void {
+            if (!GameMode.active && Config.wallpaperProvider === "auto") providerProbe.running = true;
+        }
     }
 
     Process {
@@ -561,19 +568,52 @@ Singleton {
     // En modo gaming (o pantalla completa de un juego) se congelan: sin
     // decodificar video ni componer cuadros nuevos detrás del juego.
     readonly property bool animatedPaused: Theme.gaming
-    property bool skwdPausedByUs: false
 
-    onAnimatedPausedChanged: {
-        if (!viaSkwd) return;
-        if (animatedPaused) {
-            skwdPauser.command = [...helm, "pause"];
-            skwdPausedByUs = true;
-        } else if (skwdPausedByUs) {
-            skwdPauser.command = [...helm, "resume"];
-            skwdPausedByUs = false;
-        } else return;
-        skwdPauser.running = true;
+    // skwd además se pausa cuando no se ve: sesión bloqueada o todas las
+    // pantallas tapadas (su pausa es general, no por monitor). La pausa espera
+    // un poco, para no pausar y reanudar seguido; la reanudación es inmediata.
+    readonly property bool skwdHidden: Power.locked
+        || (Quickshell.screens.length > 0 && Quickshell.screens.every(s => Compositor.fullscreenOn(s.name)))
+    property bool skwdHiddenSettled: false
+    onSkwdHiddenChanged: {
+        if (skwdHidden) skwdHiddenDelay.restart();
+        else {
+            skwdHiddenDelay.stop();
+            skwdHiddenSettled = false;
+        }
+    }
+    Timer {
+        id: skwdHiddenDelay
+        interval: 1500
+        onTriggered: root.skwdHiddenSettled = true
     }
 
-    Process { id: skwdPauser }
+    readonly property bool skwdWantsPause: viaSkwd && (animatedPaused || skwdHiddenSettled)
+    onSkwdWantsPauseChanged: syncSkwdPause()
+    Component.onCompleted: {
+        if (skwdHidden) skwdHiddenDelay.start();
+        syncSkwdPause();
+    }
+
+    // Mientras corre, el fondo está pausado por Elaren: pausa al arrancar y
+    // reanuda cuando se le cierra la entrada. Así las órdenes no se pisan y,
+    // si Elaren se cierra o se recarga, el fondo no queda congelado. Reanuda
+    // solo si la pausa salió bien. La espera va en un shell hijo porque al
+    // recargar Quickshell mata al proceso que lanzó, y no le daría tiempo.
+    function syncSkwdPause(): void {
+        if (skwdWantsPause && !skwdPause.running) {
+            skwdPause.stdinEnabled = true;
+            skwdPause.running = true;
+        } else if (!skwdWantsPause && skwdPause.running) {
+            skwdPause.stdinEnabled = false;
+        }
+    }
+
+    Process {
+        id: skwdPause
+        command: ["sh", "-c", 'trap "" INT TERM HUP; exec 3<&0; sh -c "$1" <&3 & wait', "sh",
+            'PATH="$HOME/.local/bin:$PATH"; skwd-helm pause; ok=$?; cat >/dev/null; [ $ok -ne 0 ] || exec skwd-helm resume']
+        // Si mientras reanudaba se volvió a pedir la pausa.
+        onExited: Qt.callLater(root.syncSkwdPause)
+    }
 }

@@ -4,8 +4,8 @@ import Quickshell
 import "../../services"
 
 // Fondo animado de Background.qml: video sin sonido y en bucle. Arranca al
-// cargarse y se pausa en modo gaming o cuando una ventana a pantalla completa
-// lo tapa en su monitor. Va en un archivo aparte (cargado con un Loader) para
+// cargarse y se pausa en modo gaming, con la sesión bloqueada o cuando una
+// ventana a pantalla completa lo tapa en su monitor. Va en un archivo aparte (cargado con un Loader) para
 // que, si falta QtMultimedia, solo falle el video.
 Item {
     id: vw
@@ -17,7 +17,7 @@ Item {
     property bool loaded: false
 
     readonly property string screenName: QsWindow.window?.screen?.name ?? ""
-    readonly property bool paused: Wallpaper.animatedPaused
+    readonly property bool paused: Wallpaper.animatedPaused || Power.locked
         || (screenName !== "" && Compositor.fullscreenOn(screenName))
 
     // Un video nuevo en el mismo reproductor arranca de cero: si no, un

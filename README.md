@@ -359,8 +359,10 @@ Escribís lo que querés y Enter lo hace:
   Elaren, con el wallpaper configurado en Plasma o el de
   `ELAREN_WALLPAPER=/ruta/imagen.jpg`. Zoom al arrancar, fundido al cambiar y
   paralaje entre escritorios. Un fondo de video que dibuje Elaren se pausa en
-  modo gaming y, en cada monitor, mientras una ventana a pantalla completa lo
-  tapa.
+  modo gaming, con la sesión bloqueada y, en cada monitor, mientras una
+  ventana a pantalla completa lo tapa. Los fondos animados de skwd-wall se
+  pausan en modo gaming, con la sesión bloqueada o cuando todos los monitores
+  tienen una ventana a pantalla completa.
 - **skwd-wall**: si su daemon (`skwd-walld`) está activo y no hay
   `plasmashell`, `run.sh` lo pasa a modo standalone mientras Elaren corre y lo
   restaura al salir. Se controla con `ELAREN_SKWD_STANDALONE=0` y

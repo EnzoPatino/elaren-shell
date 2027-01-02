@@ -113,10 +113,15 @@ Singleton {
         onTriggered: root.refresh()
     }
 
+    // En modo gaming la señal no se sondea; al salir, se lee una vez.
     Timer {
-        interval: 20000
+        interval: 60000
         repeat: true
-        running: root.type === "wifi"
+        running: root.type === "wifi" && !GameMode.active
         onTriggered: root.refresh()
+    }
+    Connections {
+        target: GameMode
+        function onActiveChanged(): void { if (!GameMode.active) root.refresh(); }
     }
 }

@@ -77,11 +77,16 @@ Singleton {
         onExited: code => root.available = code === 0
     }
 
-    // El demonio puede arrancar (o caerse) después que Elaren.
+    // El demonio puede arrancar (o caerse) después que Elaren. En modo gaming
+    // no se consulta; al salir, una vez.
     Timer {
-        interval: 30000
+        interval: 120000
         repeat: true
-        running: true
+        running: !GameMode.active
         onTriggered: probe.running = true
+    }
+    Connections {
+        target: GameMode
+        function onActiveChanged(): void { if (!GameMode.active) probe.running = true; }
     }
 }
