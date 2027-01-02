@@ -81,7 +81,7 @@ Singleton {
         const list = state.windows ?? [];
         const titles = {};
         for (const w of list) titles[w.id] = w.caption ?? "";
-        const windowsJson = JSON.stringify(list.map(w => [w.id, w.appId, w.resourceClass, w.minimized, w.onAllDesktops, w.desktops]));
+        const windowsJson = JSON.stringify(list.map(w => [w.id, w.appId, w.resourceClass, w.minimized, w.onAllDesktops, w.desktops, w.fullScreen, w.screen]));
         if (windowsJson !== lastWindows) {
             lastWindows = windowsJson;
             windows = list;

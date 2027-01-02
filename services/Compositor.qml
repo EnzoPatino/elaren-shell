@@ -10,7 +10,8 @@ import Quickshell.Io
 // El de Hyprland se crea solo en Hyprland (así Plasma no necesita ese módulo
 // de Quickshell) y el singleton KWin solo se crea si se lo usa.
 //
-// Ventana: { id, appId, resourceClass, minimized, onAllDesktops, desktops }
+// Ventana: { id, appId, resourceClass, minimized, onAllDesktops, desktops,
+//            fullScreen, screen }
 // Escritorio: { id, name }
 Singleton {
     id: root
@@ -84,6 +85,14 @@ Singleton {
 
     function windowsOn(desktopId: string): list<var> {
         return windows.filter(w => w.onAllDesktops || w.desktops.includes(desktopId));
+    }
+
+    // Hay una ventana a pantalla completa a la vista en esa pantalla. En
+    // Hyprland cada monitor muestra su propio espacio; KWin, el actual.
+    function fullscreenOn(screen: string): bool {
+        const desktop = backend?.desktopOn?.(screen) ?? currentDesktop;
+        return windows.some(w => w.fullScreen === true && !w.minimized && w.screen === screen
+            && (w.onAllDesktops || w.desktops.includes(desktop)));
     }
 
     function activate(id: string): void { backend?.activate(id); }

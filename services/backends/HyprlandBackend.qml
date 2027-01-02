@@ -37,7 +37,21 @@ Scope {
         return ids.map(id => ({ id: String(id), name: existing[id] ?? String(id) }));
     }
 
-    readonly property string currentDesktop: String(Hyprland.focusedWorkspace?.id ?? "")
+    // Los espacios especiales tienen id negativo y se abren encima de uno
+    // normal: el escritorio actual sigue siendo el normal del monitor enfocado
+    // (y, si no se sabe, el último normal).
+    readonly property int normalWorkspace: {
+        const focused = Hyprland.focusedWorkspace?.id ?? 0;
+        if (focused > 0) return focused;
+        const active = Hyprland.focusedMonitor?.activeWorkspace?.id ?? 0;
+        return active > 0 ? active : 0;
+    }
+    property int lastNormalWorkspace: 0
+    onNormalWorkspaceChanged: if (normalWorkspace > 0) lastNormalWorkspace = normalWorkspace
+    readonly property string currentDesktop: {
+        const id = normalWorkspace > 0 ? normalWorkspace : lastNormalWorkspace;
+        return id > 0 ? String(id) : "";
+    }
     readonly property string focusedScreen: Hyprland.focusedMonitor?.name ?? ""
     readonly property string activeWindow: Hyprland.activeToplevel?.address ?? ""
 
@@ -56,10 +70,26 @@ Scope {
                 appId,
                 resourceClass: ipc.class || appId,
                 minimized: workspace?.name === root.minimizedWorkspace,
+                fullScreen: root.isFullScreen(ipc),
+                screen: t.monitor?.name ?? "",
                 onAllDesktops: ipc.pinned === true,
                 desktops: workspace ? [String(workspace.id)] : []
             };
         })
+    // Desde Hyprland 0.42 `fullscreen` es un número (1 = maximizada, 2 =
+    // pantalla completa, 3 = las dos); antes, un booleano con `fullscreenMode`
+    // (0 = pantalla completa). Maximizada no cuenta; sin el dato, tampoco.
+    function isFullScreen(ipc: var): bool {
+        if (typeof ipc.fullscreen === "number") return (ipc.fullscreen & 2) !== 0;
+        return ipc.fullscreen === true && ipc.fullscreenMode === 0;
+    }
+
+    // Espacio que se ve en esa pantalla (cada monitor tiene el suyo).
+    function desktopOn(screen: string): string {
+        const monitor = Hyprland.monitors.values.find(m => m.name === screen);
+        return String(monitor?.activeWorkspace?.id ?? "");
+    }
+
     property list<var> windows: []
     property string lastWindows: ""
     onFreshChanged: updateWindows()
@@ -133,7 +163,7 @@ Scope {
 
     function stepDesktop(step: int): void {
         const index = desktops.findIndex(d => d.id === currentDesktop);
-        // Fuera de la lista (p. ej. un espacio especial): ir al primero o al último.
+        // Sin escritorio actual conocido: ir al primero o al último.
         const next = index < 0 ? (step > 0 ? 0 : desktops.length - 1)
             : (index + step + desktops.length) % desktops.length;
         switchDesktop(desktops[next].id);
@@ -171,13 +201,14 @@ Scope {
         }
     }
 
-    // `class` y `pinned` vienen de lastIpcObject, que se llena al refrescar.
+    // `class`, `pinned` y `fullscreen` vienen de lastIpcObject, que se llena al
+    // refrescar.
     Connections {
         target: Hyprland
 
         function onRawEvent(event): void {
             if (event.name === "configreloaded") root.configReloaded();
-            else if (["openwindow", "pin"].includes(event.name)) Hyprland.refreshToplevels();
+            else if (["openwindow", "pin", "fullscreen"].includes(event.name)) Hyprland.refreshToplevels();
             // Algunas apps definen su clase después de abrir la ventana: mientras
             // haya alguna sin appId, volver a preguntar al cambiar el foco.
             else if (event.name === "activewindowv2" && root.windows.some(w => w.appId === ""))
@@ -186,8 +217,10 @@ Scope {
     }
 
     Component.onCompleted: {
-        // onFreshChanged no corre con el primer valor: copiar el actual.
+        // onFreshChanged no corre con el primer valor: copiar el actual (lo
+        // mismo con el espacio).
         updateWindows();
+        if (normalWorkspace > 0) lastNormalWorkspace = normalWorkspace;
         Hyprland.refreshToplevels();
     }
 }

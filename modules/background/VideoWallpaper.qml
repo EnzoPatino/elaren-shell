@@ -1,10 +1,12 @@
 import QtQuick
 import QtMultimedia
+import Quickshell
 import "../../services"
 
 // Fondo animado de Background.qml: video sin sonido y en bucle. Arranca al
-// cargarse y se pausa en modo gaming. Va en un archivo aparte (cargado con un
-// Loader) para que, si falta QtMultimedia, solo falle el video.
+// cargarse y se pausa en modo gaming o cuando una ventana a pantalla completa
+// lo tapa en su monitor. Va en un archivo aparte (cargado con un Loader) para
+// que, si falta QtMultimedia, solo falle el video.
 Item {
     id: vw
 
@@ -13,6 +15,10 @@ Item {
     property bool failed: false
     // El video actual ya cargó: los cuadros de antes son del anterior.
     property bool loaded: false
+
+    readonly property string screenName: QsWindow.window?.screen?.name ?? ""
+    readonly property bool paused: Wallpaper.animatedPaused
+        || (screenName !== "" && Compositor.fullscreenOn(screenName))
 
     // Un video nuevo en el mismo reproductor arranca de cero: si no, un
     // segundo fallo (o la espera del primer cuadro) no avisaría nada.
@@ -28,7 +34,7 @@ Item {
         loops: MediaPlayer.Infinite
         videoOutput: output
         onMediaStatusChanged: {
-            // Arranca siempre, también en modo gaming: sin reproducir no hay
+            // Arranca siempre, también si va en pausa: sin reproducir no hay
             // cuadro que mostrar y la transición fundiría a negro. Se pausa
             // apenas llega el primero (ver más abajo).
             if (mediaStatus === MediaPlayer.LoadedMedia) {
@@ -43,17 +49,11 @@ Item {
         }
     }
 
-    Connections {
-        target: Wallpaper
-        function onAnimatedPausedChanged(): void {
-            // Antes del primer cuadro no se pausa: sin cuadro la capa nunca
-            // estaría lista. Lo pausa el aviso del primer cuadro.
-            if (Wallpaper.animatedPaused) {
-                if (vw.ready) player.pause();
-            } else {
-                player.play();
-            }
-        }
+    // Antes del primer cuadro no se pausa: sin cuadro la capa nunca estaría
+    // lista. Lo pausa el aviso del primer cuadro.
+    onPausedChanged: {
+        if (!paused) player.play();
+        else if (ready) player.pause();
     }
 
     VideoOutput {
@@ -68,7 +68,7 @@ Item {
         enabled: !vw.ready && vw.loaded
         function onVideoFrameChanged(): void {
             vw.ready = true;
-            if (Wallpaper.animatedPaused) player.pause();
+            if (vw.paused) player.pause();
         }
     }
 }

@@ -9,6 +9,8 @@ function windowState(w) {
         resourceClass: w.resourceClass,
         minimized: w.minimized,
         onAllDesktops: w.onAllDesktops,
+        fullScreen: w.fullScreen,
+        screen: w.output ? w.output.name : "",
         desktops: w.desktops.map(d => d.id)
     };
 }
@@ -43,6 +45,7 @@ function watch(w) {
     w.desktopsChanged.connect(push);
     w.skipTaskbarChanged.connect(push);
     w.fullScreenChanged.connect(push);
+    w.outputChanged.connect(push);
 }
 
 workspace.windowList().forEach(watch);
