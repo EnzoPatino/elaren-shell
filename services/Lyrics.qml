@@ -8,11 +8,19 @@ import "../config"
 //
 // Se busca solo cuando alguien la pide, para no hacer consultas por cada
 // tema que suena con los paneles cerrados: la pestaña Letra de la isla
-// (`popupWanted`, que maneja su vista) o el widget de escritorio en modo letra.
+// (`popupWanted`, ver setPopup) o el widget de escritorio en modo letra.
 Singleton {
     id: root
 
-    property bool popupWanted: false
+    // Vistas de la pestaña Letra abiertas (una isla por pantalla): ver
+    // Visualizer.popupViews.
+    property var popupViews: []
+    readonly property bool popupWanted: popupViews.length > 0
+    function setPopup(view: var, wanted: bool): void {
+        const next = popupViews.filter(v => v !== view);
+        if (wanted) next.push(view);
+        popupViews = next;
+    }
     readonly property bool desktopWanted: Config.widgetMediaEnabled && Config.widgetMediaMode === "lyrics"
         && !GameMode.active
     // Estos estilos avanzan dentro del verso: necesitan la posición más seguido.

@@ -41,6 +41,7 @@ Item {
                         Ring {
                             anchors.fill: parent
                             value: gauge.value
+                            minAnimated: 0.05
                             thickness: 8
                             color: root.view.levelColor(gauge.value)
                             trackColor: Qt.alpha(Theme.text, 0.12)

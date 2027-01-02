@@ -62,11 +62,21 @@ Item {
                 id: arc
                 required property int index
                 readonly property real start: -90 + index * 120 + 7
-                property real value: root.rows[index].value
+                // En pasos de 1 %, igual que el número: sin cambio visible no
+                // se redibuja. Solo los saltos grandes se animan: cada cuadro
+                // animado redibuja toda la capa de widgets.
+                readonly property real target: Math.round(root.rows[index].value * 100) / 100
+                property real value: 0
+                property bool animate: false
+                onTargetChanged: {
+                    animate = Math.abs(target - value) >= 0.05;
+                    value = target;
+                }
+                Component.onCompleted: value = target
 
                 anchors.fill: parent
                 preferredRendererType: Shape.CurveRenderer
-                Behavior on value { Anim { duration: Theme.anim.slow } }
+                Behavior on value { enabled: arc.animate; Anim { duration: Theme.anim.slow } }
 
                 component Track: ShapePath {
                     id: track

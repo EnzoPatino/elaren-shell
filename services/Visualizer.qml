@@ -15,18 +15,30 @@ Singleton {
 
     readonly property int barCount: Math.max(8, Math.min(128, Config.visualizerBars))
     property bool available: false
-    property list<real> bars: []
+    // Las listas del espectro son arrays de JS (`var`): se leen en cada cuadro
+    // y una `list<real>` se copia entera en cada acceso. Se reemplazan, nunca
+    // se modifican en el lugar.
+    property var bars: []
 
-    // Quién necesita datos ahora. Cada vista lo declara con un Binding
-    // (no con un contador: las recargas en caliente destruyen las vistas
-    // viejas después de crear el servicio nuevo y desarmaban la cuenta).
-    property bool popupActive: false
+    // Quién necesita datos ahora. La pestaña Música se destruye al cerrar la
+    // isla y hay una isla por pantalla, así que cada vista abierta se anota en
+    // una lista (no en un contador: las recargas en caliente destruyen las
+    // vistas viejas después de crear el servicio nuevo y desarmaban la cuenta;
+    // sacar de la lista algo que no está no hace nada).
+    property var popupViews: []
+    readonly property bool popupActive: popupViews.length > 0
+    function setPopup(view: var, wanted: bool): void {
+        const next = popupViews.filter(v => v !== view);
+        if (wanted) next.push(view);
+        popupViews = next;
+    }
     // Pantalla de bloqueo de Hyprland: despierta y con música sonando.
     property bool lockActive: false
     // El visualizador de escritorio solo se muestra con música sonando (o
     // mientras se lo acomoda con el ratón, con un espectro de demostración).
     // Con la sesión bloqueada el escritorio no se ve: no lo cuenta.
-    readonly property bool desktopActive: Config.visualizerEnabled && !SessionLock.locked && (Media.playing || arranging)
+    readonly property bool desktopActive: Config.visualizerEnabled && !GameMode.active && !SessionLock.locked
+        && (Media.playing || arranging)
 
     // Modo "acomodar": el visualizador se puede arrastrar, estirar y girar.
     property bool placing: false
@@ -39,8 +51,10 @@ Singleton {
     readonly property bool arranging: placing || WidgetEditor.editing
     // Sin música, mientras se lo acomoda se muestra una animación de demo.
     readonly property bool demo: arranging && !Media.playing
-    // Reloj "Sol" del escritorio: sus rayos laten con la música.
-    property bool clockActive: false
+    // Reloj "Sol" del escritorio: sus rayos laten con la música. Se calcula
+    // acá porque el widget se destruye al apagarlo o al entrar en modo gaming.
+    readonly property bool clockActive: Config.widgetClockEnabled && Config.widgetClockStyle === "sun"
+        && Media.playing && !SessionLock.locked && !GameMode.active
     // Vistas previas del selector de estilos de Configuración, con música.
     property bool previewActive: false
     // Pestaña Música abierta con la música en pausa, sin nadie más mirando:
@@ -59,8 +73,8 @@ Singleton {
     // Barras reales de cava; sin cava, barras sintetizadas a partir del nivel
     // de pico real de la salida (en silencio quedan en cero).
     readonly property bool realSpectrum: available && bars.length === barCount && !demo
-    readonly property list<real> spectrum: realSpectrum ? bars : synthetic
-    property list<real> synthetic: []
+    readonly property var spectrum: realSpectrum ? bars : synthetic
+    property var synthetic: []
     // Nivel general suavizado (0..1), útil para halos y opacidades.
     property real level: 0
 
@@ -108,15 +122,21 @@ Singleton {
 
     // Espectro suavizado para dibujar (ataque rápido, caída suave) y
     // "tapitas" que caen despacio, como en los visualizadores clásicos.
-    property list<real> display: []
-    property list<real> caps: []
+    property var display: []
+    property var caps: []
 
-    // Corre en cada cuadro: las listas se copian a arrays de JS una sola vez
-    // en vez de indexar las `list<real>` de QML dentro del bucle.
+    // Cuánto avanzar en `dt` segundos un suavizado que a 60 cuadros por
+    // segundo avanza `factor` por cuadro.
+    function ease(factor: real, dt: real): real {
+        return 1 - Math.pow(1 - factor, dt * 60);
+    }
+
     function smooth(dt: real): void {
-        const target = Array.from(spectrum);
-        const prev = Array.from(display);
-        const prevCaps = Array.from(caps);
+        const target = spectrum;
+        const prev = display;
+        const prevCaps = caps;
+        const attack = ease(0.55, dt);
+        const release = ease(0.18, dt);
         const gain = Config.visualizerGain;
         const n = barCount;
         const fall = dt * 0.35;
@@ -125,7 +145,7 @@ Singleton {
         for (let i = 0; i < n; i++) {
             const t = Math.min(1, (target[i] ?? 0) * gain) * fade;
             const v = prev[i] ?? 0;
-            const value = v + (t - v) * (t > v ? 0.55 : 0.18);
+            const value = v + (t - v) * (t > v ? attack : release);
             next[i] = value;
             const cap = prevCaps[i] ?? 0;
             nextCaps[i] = value >= cap ? value : Math.max(value, cap - fall);
@@ -145,13 +165,28 @@ Singleton {
 
     property real clock: 0
     FrameAnimation {
+        // En monitores de más de 60 Hz se calcula igual 60 veces por segundo.
+        property real due: 0
+        property real elapsed: 0
+
         running: root.users
+        onRunningChanged: {
+            due = 0;
+            elapsed = 0;
+        }
         onTriggered: {
-            root.clock += frameTime;
-            if (root.windingDown) root.fade = Math.max(0, root.fade - frameTime / 0.4);
-            root.smooth(frameTime);
+            due += frameTime;
+            elapsed += frameTime;
+            // El margen evita saltear cuadros a 60 Hz por su irregularidad.
+            if (due < 1 / 60 - 0.002) return;
+            due = Math.min(due - 1 / 60, 1 / 60);
+            const dt = elapsed;
+            elapsed = 0;
+            root.clock += dt;
+            if (root.windingDown) root.fade = Math.max(0, root.fade - dt / 0.4);
+            root.smooth(dt);
             const peak = root.demo ? 0.6 : Math.min(1, peaks.peak * 1.4) * root.fade;
-            root.level += (peak - root.level) * (peak > root.level ? 0.45 : 0.07);
+            root.level += (peak - root.level) * root.ease(peak > root.level ? 0.45 : 0.07, dt);
             if (root.windingDown && root.fade === 0
                     && Math.max(root.level, ...root.display, ...root.caps) < 0.005) {
                 root.settle();

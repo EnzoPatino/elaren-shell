@@ -21,6 +21,25 @@ DesktopWidget {
     readonly property bool showLyrics: Config.widgetMediaMode === "lyrics"
         && Lyrics.status === "found" && Lyrics.synced
 
+    // El halo y el mini espectro siguen la música a unos 30 por segundo: cada
+    // cambio redibuja toda la capa de widgets y a esta escala no se nota.
+    property real level: 0
+    property var spectrum: []
+    function sample(): void {
+        level = Visualizer.level;
+        spectrum = Visualizer.display;
+    }
+    Timer {
+        interval: 33
+        repeat: true
+        running: !root.showLyrics && Visualizer.users
+        triggeredOnStart: true
+        onTriggered: root.sample()
+        // Al frenarse queda lo último (p. ej. las barras ya en cero).
+        onRunningChanged: if (!running) root.sample()
+    }
+    Component.onCompleted: sample()
+
     Loader {
         sourceComponent: root.showLyrics ? lyricsView : playerView
     }
@@ -38,10 +57,10 @@ DesktopWidget {
 
                 Rectangle {
                     anchors.centerIn: parent
-                    width: parent.width + 10 + Visualizer.level * 10
+                    width: parent.width + 10 + root.level * 10
                     height: width
                     radius: 26
-                    color: Qt.alpha(root.accent, 0.18 + Visualizer.level * 0.2)
+                    color: Qt.alpha(root.accent, 0.18 + root.level * 0.2)
                 }
 
                 ClippingRectangle {
@@ -200,7 +219,7 @@ DesktopWidget {
             Rectangle {
                 required property int index
                 readonly property real value: Media.playing
-                    ? (Visualizer.display[Math.floor((index + 0.5) * Visualizer.display.length / 5)] ?? Visualizer.level)
+                    ? (root.spectrum[Math.floor((index + 0.5) * root.spectrum.length / 5)] ?? root.level)
                     : 0
                 anchors.bottom: parent.bottom
                 width: 3

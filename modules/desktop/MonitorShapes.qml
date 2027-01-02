@@ -44,13 +44,21 @@ Item {
                 height: width
 
                 BurstShape {
+                    id: burst
                     anchors.fill: parent
-                    // De a pasos: los cambios mínimos no rehacen el contorno.
-                    load: Math.round(blob.load * 50) / 50
+                    // De a pasos: los cambios mínimos no rehacen el contorno, y
+                    // solo los saltos grandes se animan.
+                    readonly property real target: Math.round(blob.load * 50) / 50
+                    property bool animate: false
+                    onTargetChanged: {
+                        animate = Math.abs(target - load) >= 0.05;
+                        load = target;
+                    }
+                    Component.onCompleted: load = target
                     color: blob.fill
                     rotation: blob.angle
 
-                    Behavior on load { Anim { duration: Theme.anim.slow; easing.bezierCurve: Theme.anim.expressive } }
+                    Behavior on load { enabled: burst.animate; Anim { duration: Theme.anim.slow; easing.bezierCurve: Theme.anim.expressive } }
                     Behavior on color { CAnim { duration: Theme.anim.slow } }
                     Behavior on rotation { Anim { duration: Theme.anim.extraSlow; easing.bezierCurve: Theme.anim.emphasizedDecel } }
                 }

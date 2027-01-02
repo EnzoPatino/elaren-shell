@@ -228,8 +228,8 @@ PanelWindow {
         enabled: root.previewing
         precision: SystemClock.Seconds
     }
-    readonly property list<real> previewValues: !previewing ? [] : liveAudio ? Visualizer.display : demo
-    readonly property list<real> previewCaps: !previewing ? [] : liveAudio ? Visualizer.caps : demoCaps
+    readonly property var previewValues: !previewing ? [] : liveAudio ? Visualizer.display : demo
+    readonly property var previewCaps: !previewing ? [] : liveAudio ? Visualizer.caps : demoCaps
     readonly property color previewColor: Config.visualizerColor === "cover" && Media.available ? Media.accent : Theme.primary
     // Para lo que se mueve solo (la seda ondula).
     readonly property real previewTime: liveAudio ? Visualizer.clock : demoClock

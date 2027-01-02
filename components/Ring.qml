@@ -15,8 +15,16 @@ Item {
     // dispara una animación. Con CurveRenderer cada cuadro re-tesela el arco,
     // así que conviene animar solo cuando el cambio se ve.
     readonly property real steppedValue: Math.round(Math.max(0, Math.min(1, value)) * 50) / 50
-    property real animatedValue: steppedValue
-    Behavior on animatedValue { Anim { duration: Theme.anim.normal; easing.bezierCurve: Theme.anim.emphasizedDecel } }
+    // Saltos menores que esto no se animan (0: se animan todos).
+    property real minAnimated: 0
+    property real animatedValue: 0
+    property bool animate: false
+    onSteppedValueChanged: {
+        animate = Math.abs(steppedValue - animatedValue) >= minAnimated;
+        animatedValue = steppedValue;
+    }
+    Component.onCompleted: animatedValue = steppedValue
+    Behavior on animatedValue { enabled: root.animate; Anim { duration: Theme.anim.normal; easing.bezierCurve: Theme.anim.emphasizedDecel } }
 
     implicitWidth: 18
     implicitHeight: 18

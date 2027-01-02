@@ -13,13 +13,8 @@ DesktopWidget {
     readonly property string style: Config.widgetClockStyle
     readonly property bool needSeconds: style === "analog" || (style === "digital" && Config.widgetClockSeconds)
 
-    // El Sol pide el espectro solo mientras suena música y se ve el escritorio.
-    readonly property bool sunLive: style === "sun" && Media.playing && !SessionLock.locked
-    Binding {
-        target: Visualizer
-        property: "clockActive"
-        value: root.sunLive
-    }
+    // El Sol usa el espectro solo mientras suena música y se ve el escritorio.
+    readonly property bool sunLive: style === "sun" && Visualizer.clockActive
 
     SystemClock {
         id: clock

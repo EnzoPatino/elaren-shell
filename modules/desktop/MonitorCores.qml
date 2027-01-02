@@ -75,6 +75,16 @@ Rectangle {
                 id: core
                 required property int index
                 readonly property real value: root.load(index)
+                // En pasos de 1 %, y solo los saltos grandes se animan: cada
+                // cuadro animado redibuja toda la capa de widgets.
+                readonly property real target: Math.round(value * 100) / 100
+                property real shown: 0
+                property bool animate: false
+                onTargetChanged: {
+                    animate = Math.abs(target - shown) >= 0.05;
+                    shown = target;
+                }
+                Component.onCompleted: shown = target
                 width: root.columnWidth
                 height: 128
                 radius: width / 2
@@ -83,11 +93,11 @@ Rectangle {
                 Rectangle {
                     anchors.bottom: parent.bottom
                     width: parent.width
-                    height: Math.max(width, parent.height * core.value)
+                    height: Math.max(width, parent.height * core.shown)
                     radius: width / 2
                     color: root.view.levelColor(core.value)
 
-                    Behavior on height { Anim { duration: Theme.anim.slow; easing.bezierCurve: Theme.anim.emphasizedDecel } }
+                    Behavior on height { enabled: core.animate; Anim { duration: Theme.anim.slow; easing.bezierCurve: Theme.anim.emphasizedDecel } }
                     Behavior on color { CAnim { duration: Theme.anim.slow } }
                 }
             }
@@ -112,12 +122,21 @@ Rectangle {
         color: Qt.alpha(Theme.text, 0.13)
 
         Rectangle {
-            width: Math.max(height, parent.width * SystemStats.memory)
+            id: ram
+            readonly property real target: Math.round(SystemStats.memory * 100) / 100
+            property real shown: 0
+            property bool animate: false
+            onTargetChanged: {
+                animate = Math.abs(target - shown) >= 0.05;
+                shown = target;
+            }
+            Component.onCompleted: shown = target
+            width: Math.max(height, parent.width * shown)
             height: parent.height
             radius: 8
             color: root.view.levelColor(SystemStats.memory, Theme.secondary)
 
-            Behavior on width { Anim { duration: Theme.anim.slow } }
+            Behavior on width { enabled: ram.animate; Anim { duration: Theme.anim.slow } }
         }
     }
     StyledText {

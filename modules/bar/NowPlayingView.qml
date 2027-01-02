@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import Quickshell.Services.Mpris
-import Quickshell.Services.Pipewire
 import "../../theme"
 import "../../components"
 import "../../services"
@@ -11,7 +10,7 @@ import "../../services"
 //
 // - Toma el color de la portada (acento) y la usa difuminada de fondo.
 // - Vinilo con inercia y brazo; la rueda sobre el disco adelanta/retrocede 5 s.
-// - Barras y halo reaccionan al nivel de audio real de la salida (PipeWire).
+// - Barras y halo reaccionan al nivel de audio real de la salida (Visualizer).
 // - Progreso arrastrable con burbuja de tiempo; clic en la duración alterna
 //   entre total y restante.
 InlineCard {
@@ -27,18 +26,17 @@ InlineCard {
     Behavior on lyricsAmount { Anim { duration: Theme.anim.slow; easing.bezierCurve: Theme.anim.emphasizedDecel } }
 
     // cava y la búsqueda de letra solo trabajan con la vista visible. Al
-    // cerrar la isla el Loader destruye la vista y los Binding devuelven el
-    // valor anterior (falso).
-    Binding {
-        target: Visualizer
-        property: "popupActive"
-        value: root.visible
+    // cerrar la isla el Loader destruye la vista: hay que borrarse a mano.
+    readonly property bool wantsLyrics: visible && lyricsMode
+    onVisibleChanged: Visualizer.setPopup(root, visible)
+    onWantsLyricsChanged: Lyrics.setPopup(root, wantsLyrics)
+    Component.onCompleted: {
+        Visualizer.setPopup(root, visible);
+        Lyrics.setPopup(root, wantsLyrics);
     }
-
-    Binding {
-        target: Lyrics
-        property: "popupWanted"
-        value: root.visible && root.lyricsMode
+    Component.onDestruction: {
+        Visualizer.setPopup(root, false);
+        Lyrics.setPopup(root, false);
     }
 
     cardWidth: 620
@@ -52,27 +50,17 @@ InlineCard {
     }
 
     // ── Nivel de audio real (pico de la salida por defecto) ───────────────
-    property real level: 0
-    PwNodePeakMonitor {
-        id: peaks
-        node: Pipewire.defaultAudioSink
-        enabled: root.visible && Media.playing
+    // Lo mide el servicio mientras la vista está abierta, y en pausa lo hace
+    // bajar. Abierta ya en pausa, queda en cero (el servicio puede conservar
+    // el último valor de cuando sonaba).
+    property bool heard: Media.playing
+    Connections {
+        target: Media
+        function onPlayingChanged() { if (Media.playing) root.heard = true; }
     }
-    PwObjectTracker { objects: [Pipewire.defaultAudioSink] }
-
-    // Tiempo y nivel suavizado (ataque rápido, caída lenta) para las barras.
-    // Solo corre con la tarjeta visible y con algo que animar: en pausa, una
-    // vez que las barras bajaron, se detiene y la tarjeta queda estática.
-    property real clock: 0
-    FrameAnimation {
-        running: root.visible && Theme.anim.scale > 0 && (Media.playing || root.level > 0.002)
-        onTriggered: {
-            root.clock += frameTime;
-            const target = Media.playing ? Math.min(1, peaks.peak * 1.4) : 0;
-            const next = root.level + (target - root.level) * (target > root.level ? 0.45 : 0.08);
-            root.level = next < 0.002 && !Media.playing ? 0 : next;
-        }
-    }
+    readonly property real level: heard && Theme.anim.scale > 0 ? Visualizer.level : 0
+    // Tiempo de las barras sintéticas y del ecualizador.
+    readonly property real clock: Theme.anim.scale > 0 ? Visualizer.clock : 0
 
     // ── Fondo: portada difuminada + barras ambientales ────────────────────
     decoration: [

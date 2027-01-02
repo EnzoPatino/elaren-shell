@@ -29,7 +29,18 @@ Item {
     // Radio base + onda fija + empuje del audio en las crestas. El espectro
     // va espejado (graves arriba, agudos abajo) como en RadialSpectrum, así
     // no hay salto donde se juntan los extremos.
-    readonly property var outline: {
+    // No es un binding: `values` y `time` cambian juntos en cada cuadro y se
+    // calcularía dos veces. Qt.callLater junta los avisos en un solo cálculo.
+    property var outline: [Qt.point(0, 0)]
+    onValuesChanged: Qt.callLater(rebuild)
+    onSpinChanged: Qt.callLater(rebuild)
+    onWidthChanged: Qt.callLater(rebuild)
+    onHeightChanged: Qt.callLater(rebuild)
+    onRaysChanged: Qt.callLater(rebuild)
+    onWaveChanged: Qt.callLater(rebuild)
+    Component.onCompleted: rebuild()
+
+    function rebuild(): void {
         const s = size, cx = width / 2, cy = height / 2;
         const base = s * 0.4, crestSize = s * root.wave, push = s * 0.065;
         const samples = Array.from(values ?? []);
@@ -51,7 +62,7 @@ Item {
             const r = base + crestSize * (2 * crest - 1) + push * v * crest;
             points[i] = Qt.point(cx + r * Math.cos(a), cy + r * Math.sin(a));
         }
-        return points;
+        outline = points;
     }
 
     Shape {
