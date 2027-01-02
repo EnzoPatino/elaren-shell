@@ -2090,9 +2090,7 @@ PanelWindow {
                     checked: Config.lockscreenClockSeconds
                     onToggled: value => Config.lockscreenClockSeconds = value
                 }
-                // Todavía solo en la pantalla de Plasma
                 SwitchRow {
-                    visible: !SessionLock.supported
                     icon: "music_note"
                     title: "Controles de música"
                     checked: Config.lockscreenShowMedia

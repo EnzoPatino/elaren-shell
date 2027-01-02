@@ -135,6 +135,9 @@ Hyprland. Frená y avisá.
 **Opcionales** (solo si la persona los quiso en el paso 0): `cava` y
 `gamemode`.
 
+El indicador de red de la barra usa NetworkManager (`command -v nmcli`). Sin
+él no se muestra; no cambies el gestor de red de la persona para tenerlo.
+
 ## 3. Obtener el código
 
 ```bash

@@ -560,23 +560,28 @@ InlineCard {
             visible: Lyrics.status !== "found"
 
             MaterialIcon {
+                id: lyricsIcon
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: Lyrics.status === "loading" ? "lyrics" : "music_off"
+                text: Lyrics.status === "loading" ? "lyrics" : Lyrics.status === "error" ? "cloud_off" : "music_off"
                 font.pixelSize: 34
                 color: root.accent
                 animateChange: false
 
                 SequentialAnimation on opacity {
-                    running: Lyrics.status === "loading"
+                    running: Lyrics.status === "loading" && Theme.anim.scale > 0
                     loops: Animation.Infinite
-                    NumberAnimation { to: 0.3; duration: 700; easing.type: Easing.InOutSine }
-                    NumberAnimation { to: 1; duration: 700; easing.type: Easing.InOutSine }
+                    // Al frenar puede quedar a media opacidad.
+                    onRunningChanged: if (!running) lyricsIcon.opacity = 1
+                    NumberAnimation { to: 0.3; duration: Theme.anim.extraSlow; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 1; duration: Theme.anim.extraSlow; easing.type: Easing.InOutSine }
                 }
             }
 
             StyledText {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: Lyrics.status === "loading" ? "Buscando la letra…" : "No encontré la letra de este tema"
+                text: Lyrics.status === "loading" ? "Buscando la letra…"
+                    : Lyrics.status === "error" ? "No pude buscar la letra; vuelvo a probar en un rato"
+                    : "No encontré la letra de este tema"
                 color: Theme.textMuted
             }
 
@@ -651,7 +656,7 @@ InlineCard {
 
                 Behavior on width {
                     enabled: !seekTouch.pressed
-                    Anim { duration: 450; easing.bezierCurve: Theme.anim.emphasizedDecel }
+                    Anim { duration: Theme.anim.slow; easing.bezierCurve: Theme.anim.emphasizedDecel }
                 }
             }
         }

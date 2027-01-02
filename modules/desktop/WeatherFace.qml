@@ -47,7 +47,7 @@ Item {
 
     function dayName(iso: string): string {
         const d = new Date(iso + "T12:00:00");
-        const s = Qt.locale().dayName(d.getDay(), Locale.ShortFormat);
+        const s = Time.locale.dayName(d.getDay(), Locale.ShortFormat);
         return s.charAt(0).toUpperCase() + s.slice(1);
     }
 

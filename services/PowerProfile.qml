@@ -63,13 +63,25 @@ Singleton {
         set(modes[(modes.indexOf(current) + 1) % modes.length]);
     }
 
+    // Los ajustes son de Plasma: sin kcmshell6 no hay nada que abrir.
+    readonly property bool hasSettings: Programs.kcmshell
+
     function openSettings(): void {
-        Quickshell.execDetached(["kcmshell6", "kcm_powerdevilprofilesconfig"]);
+        if (hasSettings) Quickshell.execDetached(["kcmshell6", "kcm_powerdevilprofilesconfig"]);
     }
 
     Process {
+        id: probe
         running: true
         command: ["busctl", "--system", "status", "org.freedesktop.UPower.PowerProfiles"]
         onExited: code => root.available = code === 0
+    }
+
+    // El demonio puede arrancar (o caerse) después que Elaren.
+    Timer {
+        interval: 30000
+        repeat: true
+        running: true
+        onTriggered: probe.running = true
     }
 }

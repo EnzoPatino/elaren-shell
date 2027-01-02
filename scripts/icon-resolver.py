@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Resuelve nombres de iconos a archivos según el tema de iconos de KDE.
+"""Resuelve nombres de iconos a archivos según el tema de iconos del sistema.
 
 Elaren no usa el proveedor `image://icon` de Quickshell porque en algunas
 ventanas no dibuja los iconos (cargan "Ready" pero quedan invisibles). Las
 imágenes cargadas como archivo sí funcionan siempre, así que este helper:
 
-1. Lee el tema de ~/.config/kdeglobals ([Icons] Theme) o QS_ICON_THEME.
+1. Lee el tema de QS_ICON_THEME, kdeglobals ([Icons] Theme) o los ajustes de
+   GTK 4 y 3 (settings.ini); si no hay ninguno, breeze.
 2. Arma la cadena de herencia (Inherits=…) terminando en hicolor.
 3. Indexa una sola vez los iconos de esos temas y /usr/share/pixmaps.
 4. Por cada nombre recibido por stdin (uno por línea) responde una línea JSON
@@ -33,15 +34,28 @@ def base_dirs():
     return seen
 
 
+# (archivo dentro de la carpeta de configuración, sección, clave), en orden.
+THEME_SOURCES = (
+    ("kdeglobals", "Icons", "Theme"),
+    ("gtk-4.0/settings.ini", "Settings", "gtk-icon-theme-name"),
+    ("gtk-3.0/settings.ini", "Settings", "gtk-icon-theme-name"),
+)
+
+
 def current_theme():
     if os.environ.get("QS_ICON_THEME"):
         return os.environ["QS_ICON_THEME"]
-    config = configparser.ConfigParser(interpolation=None, strict=False)
-    try:
-        config.read(os.path.join(HOME, ".config/kdeglobals"))
-        return config.get("Icons", "Theme", fallback="breeze")
-    except configparser.Error:
-        return "breeze"
+    config_home = os.environ.get("XDG_CONFIG_HOME") or os.path.join(HOME, ".config")
+    for file, section, key in THEME_SOURCES:
+        config = configparser.ConfigParser(interpolation=None, strict=False)
+        try:
+            config.read(os.path.join(config_home, file), encoding="utf-8")
+            theme = config.get(section, key, fallback="").strip()
+        except (configparser.Error, UnicodeError):
+            continue  # un archivo roto no frena la búsqueda
+        if theme:
+            return theme
+    return "breeze"
 
 
 def inherits(theme, bases):

@@ -36,7 +36,10 @@ Singleton {
         if (adapter) adapter.enabled = !adapter.enabled;
     }
 
+    // Los ajustes son de Plasma: sin kcmshell6 no hay nada que abrir.
+    readonly property bool hasSettings: Programs.kcmshell
+
     function openSettings(): void {
-        Quickshell.execDetached(["kcmshell6", "kcm_bluetooth"]);
+        if (hasSettings) Quickshell.execDetached(["kcmshell6", "kcm_bluetooth"]);
     }
 }

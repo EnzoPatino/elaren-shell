@@ -27,17 +27,20 @@ Singleton {
         return "network_wifi_1_bar";
     }
 
+    // Los ajustes son de Plasma: sin kcmshell6 no hay nada que abrir.
+    readonly property bool hasSettings: Programs.kcmshell
+
     function openSettings(): void {
-        Quickshell.execDetached(["kcmshell6", "kcm_networkmanagement"]);
+        if (hasSettings) Quickshell.execDetached(["kcmshell6", "kcm_networkmanagement"]);
     }
 
     function refresh(): void {
-        if (!reader.running) reader.running = true;
+        if (Programs.nmcli && !reader.running) reader.running = true;
     }
 
     Process {
         id: reader
-        running: true
+        running: Programs.nmcli
         // Primero el dispositivo conectado (wifi/ethernet), luego la señal del wifi activo.
         command: ["sh", "-c",
             "nmcli -t -f TYPE,STATE,CONNECTION device 2>/dev/null; echo '--'; " +
@@ -71,10 +74,37 @@ Singleton {
     }
 
     // Eventos de NetworkManager; se agrupan para no leer diez veces seguidas.
+    // Si el monitor muere, se relanza y se relee lo que se haya perdido. Si
+    // sigue muriendo, cada vez se espera más (hasta 5 minutos).
+    readonly property int minRetry: 5000
+    readonly property int maxRetry: 300000
+    property int retryDelay: minRetry
+
     Process {
-        running: true
+        running: Programs.nmcli && !monitorRestart.running
         command: ["nmcli", "monitor"]
         stdout: SplitParser { onRead: debounce.restart() }
+        onRunningChanged: if (running) monitorStable.restart()
+        onExited: {
+            monitorStable.stop();
+            monitorRestart.start();
+        }
+    }
+
+    Timer {
+        id: monitorRestart
+        interval: root.retryDelay
+        onTriggered: {
+            root.retryDelay = Math.min(root.retryDelay * 2, root.maxRetry);
+            root.refresh();
+        }
+    }
+
+    // Anduvo un minuto: el próximo tropiezo vuelve a reintentar enseguida.
+    Timer {
+        id: monitorStable
+        interval: 60000
+        onTriggered: root.retryDelay = root.minRetry
     }
 
     Timer {

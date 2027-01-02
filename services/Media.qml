@@ -70,24 +70,37 @@ Singleton {
     // ColorQuantizer solo lee archivos locales; las portadas web (p. ej. las
     // que publica el navegador) se descargan antes a un archivo temporal.
     property string artLocal: ""
-    property int artDownloads: 0
+
+    function isWeb(url: string): bool {
+        return /^https?:/.test(url);
+    }
+
+    // Con una descarga en curso no se toca: al terminar se pide la portada que
+    // haga falta en ese momento.
+    function downloadArt(): void {
+        if (artFetch.running || !isWeb(artUrl)) return;
+        // Dos archivos alternados: nunca se pisa el que se está mostrando.
+        const base = `${Quickshell.env("XDG_RUNTIME_DIR") || "/tmp"}/elaren-art-`;
+        artFetch.target = base + (artLocal === `file://${base}0` ? 1 : 0);
+        artFetch.url = artUrl;
+        artFetch.command = ["curl", "-sfL", "--max-time", "8", "-o", artFetch.target, artUrl];
+        artFetch.running = true;
+    }
 
     onArtUrlChanged: {
-        if (/^https?:/.test(artUrl)) {
-            artDownloads++;
-            const file = `${Quickshell.env("XDG_RUNTIME_DIR") || "/tmp"}/elaren-art-${artDownloads % 2}`;
-            artFetch.target = file;
-            artFetch.command = ["curl", "-sfL", "--max-time", "8", "-o", file, artUrl];
-            artFetch.running = true;
-        } else {
-            artLocal = artUrl;
-        }
+        if (isWeb(artUrl)) downloadArt();
+        else artLocal = artUrl;
     }
 
     Process {
         id: artFetch
         property string target
-        onExited: code => root.artLocal = code === 0 ? `file://${target}` : ""
+        property string url
+        onExited: code => {
+            // De un tema que ya no es el actual: se descarta.
+            if (url === root.artUrl) root.artLocal = code === 0 ? `file://${target}` : "";
+            else Qt.callLater(root.downloadArt);
+        }
     }
 
     ColorQuantizer {

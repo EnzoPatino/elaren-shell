@@ -107,7 +107,7 @@ InlineCard {
                 spacing: 0
 
                 StyledText {
-                    text: Qt.formatDate(root.today, "dddd").toUpperCase()
+                    text: Time.format(root.today, "dddd").toUpperCase()
                     color: Theme.primary
                     font.pixelSize: Theme.font.small
                     font.weight: Font.Bold
@@ -123,7 +123,7 @@ InlineCard {
                 }
 
                 StyledText {
-                    text: root.capitalize(Qt.formatDate(root.today, "MMMM yyyy"))
+                    text: Time.format(root.today, "MMMM yyyy")
                     color: Theme.text
                     font.pixelSize: Theme.font.large
                     font.weight: Font.Medium
@@ -167,7 +167,7 @@ InlineCard {
                             anchors.verticalCenter: parent.verticalCenter
                             text: root.sameDay(root.selected, root.today)
                                 ? "Hoy"
-                                : Qt.formatDate(root.selected, "d MMM") + " · " + root.relative(root.selected)
+                                : Time.format(root.selected, "d MMM") + " · " + root.relative(root.selected)
                             font.pixelSize: Theme.font.small + 1
                             font.weight: Font.DemiBold
                             animate: true
@@ -236,7 +236,7 @@ InlineCard {
                     StyledText {
                         id: viewMonth
                         anchors.verticalCenter: parent.verticalCenter
-                        text: root.capitalize(Qt.formatDate(root.viewDate, "MMMM")) + " "
+                        text: Time.format(root.viewDate, "MMMM") + " "
                         font.pixelSize: Theme.font.large + 3
                         font.weight: Font.Bold
 

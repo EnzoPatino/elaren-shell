@@ -76,11 +76,12 @@ Singleton {
                 }
             }
         }
-        onExited: code => { if (code !== 0) sysfsProbe.running = true; }
+        // Una relectura fallida con PowerDevil ya detectado no cambia de backend.
+        onExited: code => { if (code !== 0 && root.backend === "") sysfsProbe.running = true; }
     }
 
     Process {
-        running: root.backend === "powerdevil"
+        running: root.backend === "powerdevil" && !monitorRestart.running
         command: ["gdbus", "monitor", "--session", "--dest", root.service, "--object-path", root.path]
         stdout: SplitParser {
             onRead: line => {
@@ -88,6 +89,14 @@ Singleton {
                 if (m) root.raw = parseInt(m[1]);
             }
         }
+        onExited: monitorRestart.start()
+    }
+
+    // Si el monitor muere, se relanza y se relee el brillo.
+    Timer {
+        id: monitorRestart
+        interval: 5000
+        onTriggered: reader.running = true
     }
 
     // ── Respaldo sin PowerDevil ──────────────────────────────────────────

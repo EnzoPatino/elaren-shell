@@ -19,7 +19,7 @@ Singleton {
     readonly property bool smooth: desktopWanted && ["karaoke", "typewriter"].includes(Config.widgetLyricsStyle)
     readonly property bool wanted: popupWanted || desktopWanted
 
-    // "idle" | "loading" | "found" | "none"
+    // "idle" | "loading" | "found" | "none" | "error" (red o servidor)
     property string status: "idle"
     property bool synced: false
     property list<var> lines: []
@@ -82,7 +82,8 @@ Singleton {
     property bool fetchExited: false
 
     function load(): void {
-        if (!wanted || !trackKey || trackKey === loadedKey) return;
+        // Tras un error se vuelve a buscar aunque sea el mismo tema.
+        if (!wanted || !trackKey || (trackKey === loadedKey && status !== "error")) return;
         loadedKey = trackKey;
         status = "loading";
         lines = [];
@@ -115,7 +116,28 @@ Singleton {
     }
 
     onWantedChanged: load()
-    onTrackKeyChanged: load()
+    onTrackKeyChanged: {
+        retries = 0;
+        load();
+    }
+
+    // Reintento del tema actual mientras alguna vista lo pida. Se llama a
+    // start() y no a load() para no parpadear con "Buscando la letra…".
+    // Cada vez más espaciado (20 s, 1 min y después cada 5 min), para no
+    // insistir sin conexión.
+    readonly property list<int> retryDelays: [20000, 60000, 300000]
+    property int retries: 0
+
+    Timer {
+        interval: root.retryDelays[Math.min(root.retries, root.retryDelays.length - 1)]
+        repeat: true
+        running: root.wanted && root.status === "error" && !root.fetching
+            && root.trackKey !== "" && root.loadedKey === root.trackKey
+        onTriggered: {
+            root.retries++;
+            root.start();
+        }
+    }
 
     Process {
         id: fetcher
@@ -127,9 +149,10 @@ Singleton {
                         const result = JSON.parse(text);
                         root.synced = result.synced;
                         root.lines = result.lines;
-                        root.status = result.lines.length > 0 ? "found" : "none";
+                        root.status = result.lines.length > 0 ? "found" : result.error ? "error" : "none";
+                        if (root.status !== "error") root.retries = 0;
                     } catch (e) {
-                        root.status = "none";
+                        root.status = "error";
                     }
                 }
                 root.fetchOutputDone = true;
@@ -139,8 +162,7 @@ Singleton {
 
         onExited: code => {
             if (code !== 0 && root.fetchKey === root.loadedKey) {
-                root.status = "none";
-                root.loadedKey = ""; // reintentar la próxima vez
+                root.status = "error";
             }
             root.fetchExited = true;
             root.finish();

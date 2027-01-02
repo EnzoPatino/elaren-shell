@@ -598,7 +598,7 @@ PanelWindow {
 
                         NetworkWidget {
                             anchors.verticalCenter: parent.verticalCenter
-                            visible: Config.barShowNetwork
+                            visible: Programs.nmcli && Config.barShowNetwork
                         }
 
                         BluetoothWidget {

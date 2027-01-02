@@ -76,6 +76,8 @@ Item {
 
         StyledText {
             text: root.greeting + (root.userName ? ", " + root.userName : "")
+            width: Math.min(implicitWidth, parent.width)
+            elide: Text.ElideRight
             color: Theme.primary
             font.pixelSize: Theme.font.small
             font.weight: Font.Bold
@@ -124,10 +126,7 @@ Item {
         }
 
         StyledText {
-            text: {
-                const s = Time.longDate;
-                return s.charAt(0).toUpperCase() + s.slice(1);
-            }
+            text: Time.longDate
             color: Theme.textMuted
             font.pixelSize: Theme.font.large
             font.weight: Font.Medium

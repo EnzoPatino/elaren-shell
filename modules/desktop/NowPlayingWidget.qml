@@ -130,7 +130,7 @@ DesktopWidget {
                         radius: 2
                         color: root.accent
 
-                        Behavior on width { Anim { duration: 450 } }
+                        Behavior on width { Anim { duration: Theme.anim.slow } }
                     }
                 }
 

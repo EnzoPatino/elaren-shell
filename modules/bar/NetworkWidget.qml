@@ -58,13 +58,22 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             shown: touch.containsMouse && Network.available && !Theme.bar.vertical
 
-            StyledText {
-                width: Math.min(implicitWidth, 140)
-                elide: Text.ElideRight
-                text: Network.connected ? Network.name : "Sin conexión"
-                color: Theme.textMuted
-                font.pixelSize: Theme.font.small
-                rightPadding: 2
+            // Con wifi, la señal va aparte: si no entra, se recorta el nombre.
+            Row {
+                StyledText {
+                    width: Math.min(implicitWidth, 140 - strength.implicitWidth)
+                    elide: Text.ElideRight
+                    text: Network.connected ? Network.name : "Sin conexión"
+                    color: Theme.textMuted
+                    font.pixelSize: Theme.font.small
+                }
+                StyledText {
+                    id: strength
+                    text: Network.type === "wifi" && Network.signal > 0 ? ` · ${Network.signal} %` : ""
+                    color: Theme.textMuted
+                    font.pixelSize: Theme.font.small
+                }
+                Item { width: 2; height: 1 }
             }
         }
     }
@@ -73,6 +82,9 @@ Item {
         id: touch
         anchors.margins: -2
         radius: Theme.radius.full
+        // Sin ajustes queda solo el despliegue al pasar el ratón.
+        acceptedButtons: Network.hasSettings ? Qt.LeftButton : Qt.NoButton
+        cursorShape: Network.hasSettings ? Qt.PointingHandCursor : Qt.ArrowCursor
         onClicked: Network.openSettings()
     }
 }

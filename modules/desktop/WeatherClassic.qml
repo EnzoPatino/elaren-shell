@@ -45,6 +45,8 @@ Column {
             }
             StyledText {
                 text: root.view.place
+                width: Math.min(implicitWidth, 170)
+                elide: Text.ElideRight
                 color: Theme.textMuted
                 font.pixelSize: Theme.font.small
             }

@@ -213,7 +213,7 @@ Reveal {
                     radius: 1
                     color: Media.playing ? Media.accent : Theme.textMuted
 
-                    Behavior on width { Anim { duration: 420; easing.bezierCurve: Theme.anim.emphasizedDecel } }
+                    Behavior on width { Anim { duration: Theme.anim.slow; easing.bezierCurve: Theme.anim.emphasizedDecel } }
                     Behavior on color { CAnim {} }
                 }
 

@@ -43,7 +43,17 @@ Singleton {
     property bool clockActive: false
     // Vistas previas del selector de estilos de Configuración, con música.
     property bool previewActive: false
-    readonly property bool users: popupActive || desktopActive || lockActive || clockActive || previewActive
+    // Pestaña Música abierta con la música en pausa, sin nadie más mirando:
+    // las barras caen (`fade` de 1 a 0) y recién entonces se frena todo.
+    readonly property bool windingDown: popupActive && !Media.playing
+        && !(desktopActive || lockActive || clockActive || previewActive)
+    property real fade: 1
+    property bool settled: false
+    onWindingDownChanged: if (!windingDown) {
+        settled = false;
+        fade = 1;
+    }
+    readonly property bool users: (popupActive && !settled) || desktopActive || lockActive || clockActive || previewActive
 
     // ── Espectro para cualquier vista ─────────────────────────────────────
     // Barras reales de cava; sin cava, barras sintetizadas a partir del nivel
@@ -113,7 +123,7 @@ Singleton {
         const next = new Array(n);
         const nextCaps = new Array(n);
         for (let i = 0; i < n; i++) {
-            const t = Math.min(1, (target[i] ?? 0) * gain);
+            const t = Math.min(1, (target[i] ?? 0) * gain) * fade;
             const v = prev[i] ?? 0;
             const value = v + (t - v) * (t > v ? 0.55 : 0.18);
             next[i] = value;
@@ -124,14 +134,29 @@ Singleton {
         caps = nextCaps;
     }
 
+    function settle(): void {
+        const zeros = new Array(barCount).fill(0);
+        display = zeros;
+        caps = zeros;
+        synthetic = zeros;
+        level = 0;
+        settled = true;
+    }
+
     property real clock: 0
     FrameAnimation {
         running: root.users
         onTriggered: {
             root.clock += frameTime;
+            if (root.windingDown) root.fade = Math.max(0, root.fade - frameTime / 0.4);
             root.smooth(frameTime);
-            const peak = root.demo ? 0.6 : Math.min(1, peaks.peak * 1.4);
+            const peak = root.demo ? 0.6 : Math.min(1, peaks.peak * 1.4) * root.fade;
             root.level += (peak - root.level) * (peak > root.level ? 0.45 : 0.07);
+            if (root.windingDown && root.fade === 0
+                    && Math.max(root.level, ...root.display, ...root.caps) < 0.005) {
+                root.settle();
+                return;
+            }
             if (root.realSpectrum) return;
             const n = root.barCount;
             const t = root.clock;
@@ -206,7 +231,7 @@ noise_reduction = 0.7
             onRead: line => {
                 const values = line.split(";");
                 const out = [];
-                for (let i = 0; i < root.barCount; i++) out.push((parseInt(values[i]) || 0) / 1000);
+                for (let i = 0; i < root.barCount; i++) out.push((parseInt(values[i]) || 0) / 1000 * root.fade);
                 root.bars = out;
             }
         }

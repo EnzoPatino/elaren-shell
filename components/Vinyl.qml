@@ -81,8 +81,8 @@ Item {
         SequentialAnimation on scale {
             id: bumpAnim
             running: false
-            NumberAnimation { to: 0.93; duration: 120; easing.type: Easing.OutQuad }
-            NumberAnimation { to: 1; duration: 520; easing.type: Easing.OutBack; easing.overshoot: 2.2 }
+            NumberAnimation { to: 0.93; duration: 120 * root.animScale; easing.type: Easing.OutQuad }
+            NumberAnimation { to: 1; duration: 520 * root.animScale; easing.type: Easing.OutBack; easing.overshoot: 2.2 }
         }
 
         // Surcos

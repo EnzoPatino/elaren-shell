@@ -175,11 +175,14 @@ InlineCard {
                     : "—"
             }
             Pill {
+                // Sin el botón "Monitor" ocupa toda la fila.
+                width: Programs.systemMonitor ? (parent.width - Theme.spacing.normal) / 2 : parent.width
                 icon: "schedule"
                 label: "Encendido"
                 value: SystemStats.formatDuration(SystemStats.uptime)
             }
             Rectangle {
+                visible: Programs.systemMonitor
                 width: (parent.width - Theme.spacing.normal) / 2
                 height: 40
                 radius: Theme.radius.normal

@@ -44,7 +44,7 @@ Item {
         id: touch
         anchors.margins: -2
         radius: Theme.radius.full
-        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        acceptedButtons: Bluetooth.hasSettings ? Qt.LeftButton | Qt.RightButton : Qt.LeftButton
         onClicked: event => event.button === Qt.RightButton ? Bluetooth.openSettings() : Bluetooth.toggle()
     }
 }

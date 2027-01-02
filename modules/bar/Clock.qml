@@ -118,7 +118,7 @@ BarGroup {
             font.weight: Font.Bold
             opacity: root.tick ? 0.35 : 1
 
-            Behavior on opacity { Anim { duration: 600 } }
+            Behavior on opacity { Anim { duration: Theme.anim.extraSlow } }
         }
 
         RollingText {

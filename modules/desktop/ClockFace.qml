@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../../theme"
 import "../../components"
+import "../../services"
 
 // Lo que se ve del reloj de escritorio, sin posición ni arrastre. Lo usan el
 // widget (ClockWidget) y las vistas previas de Configuración. Estilos:
@@ -92,7 +93,7 @@ Item {
 
             StyledText {
                 leftPadding: 6
-                text: root.capitalize(Qt.locale().toString(root.now, "dddd d MMMM"))
+                text: Time.format(root.now, "dddd d MMMM")
                 color: Theme.primary
                 font.pixelSize: 22
                 font.weight: Font.DemiBold
@@ -123,7 +124,7 @@ Item {
                 anchors.top: dial.bottom
                 anchors.topMargin: 10
                 anchors.horizontalCenter: dial.horizontalCenter
-                text: root.capitalize(Qt.locale().toString(root.now, "ddd d MMM"))
+                text: Time.format(root.now, "ddd d MMM")
                 color: Theme.primary
                 font.pixelSize: 16
                 font.weight: Font.DemiBold
@@ -155,7 +156,7 @@ Item {
                 anchors.top: sunDial.bottom
                 anchors.topMargin: 10
                 anchors.horizontalCenter: sunDial.horizontalCenter
-                text: root.capitalize(Qt.locale().toString(root.now, "ddd d MMM"))
+                text: Time.format(root.now, "ddd d MMM")
                 color: Theme.primary
                 font.pixelSize: 16
                 font.weight: Font.DemiBold

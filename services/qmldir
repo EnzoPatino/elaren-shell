@@ -33,3 +33,4 @@ singleton ScreenCapture 1.0 ScreenCapture.qml
 singleton IslandTabs 1.0 IslandTabs.qml
 singleton IslandNotices 1.0 IslandNotices.qml
 singleton LauncherSearch 1.0 LauncherSearch.qml
+singleton Programs 1.0 Programs.qml

@@ -6,6 +6,8 @@ Salida (una línea JSON):
   {"synced": true,  "lines": [{"time": 12.3, "text": "..."}, ...]}
   {"synced": false, "lines": [{"time": -1,   "text": "..."}, ...]}
   {"synced": false, "lines": []}                       # sin letra
+Con "error": true, la lista vacía no significa "sin letra": falló alguna
+consulta (red o servidor) y conviene reintentar.
 
 Los títulos de YouTube suelen traer ruido ("(Official Video)", "Artista -
 Tema", canal "Artista - Topic"); se limpian antes de buscar.
@@ -16,6 +18,7 @@ import json
 import os
 import re
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -43,13 +46,16 @@ def clean(title, artist):
 
 
 def request(path, params):
+    """Devuelve (respuesta, falló). Un 404 es "no hay letra", no una falla."""
     url = f"{API}/{path}?{urllib.parse.urlencode(params)}"
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
         with urllib.request.urlopen(req, timeout=8) as response:
-            return json.load(response)
+            return json.load(response), False
+    except urllib.error.HTTPError as e:
+        return None, e.code != 404
     except Exception:
-        return None
+        return None, True
 
 
 def parse(record):
@@ -72,20 +78,20 @@ def find(title, artist, album, duration):
         params["album_name"] = album
     if duration > 0:
         params["duration"] = round(duration)
-    record = request("get", params) if artist else None
+    record, get_failed = request("get", params) if artist else (None, False)
     if record and (record.get("syncedLyrics") or record.get("plainLyrics")):
-        return parse(record)
+        return {**parse(record), "error": False}
 
     # Búsqueda aproximada: se prefieren resultados sincronizados y de duración parecida.
-    results = request("search", {"track_name": title, "artist_name": artist} if artist else {"q": title}) or []
-    if not results:
-        return parse(None)
+    results, search_failed = request("search", {"track_name": title, "artist_name": artist} if artist else {"q": title})
 
     def rank(r):
         diff = abs((r.get("duration") or 0) - duration) if duration > 0 else 0
         return (0 if r.get("syncedLyrics") else 1, diff)
 
-    return parse(sorted(results, key=rank)[0])
+    result = parse(sorted(results, key=rank)[0] if results else None)
+    result["error"] = not result["lines"] and (get_failed or search_failed)
+    return result
 
 
 def main():
@@ -102,7 +108,7 @@ def main():
 
     result = find(title, artist, album, duration)
     text = json.dumps(result, ensure_ascii=False)
-    # Solo se cachean los aciertos (un "sin letra" puede ser un fallo de red).
+    # Solo se cachean los aciertos: ni las fallas ni un "sin letra", que puede cambiar.
     if result["lines"]:
         os.makedirs(CACHE, exist_ok=True)
         with open(path, "w") as f:
